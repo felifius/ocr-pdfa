@@ -1,0 +1,308 @@
+<title>Arquitetura OCR PDFA Rust</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+  /* Layout: uma coluna de leitura, como a Arquitetura Porteiro v5. Abertura com as 4 perguntas, mapa, seções com PNG, testes e pontos de atenção. */
+  :root {
+    --bg: #f6f7f5; --fg: #1d2623; --muted: #5d6a65; --line: #aab5b0; --card: #ffffff; --card2: #eef2ef;
+    --accent: #1f6f5c; --accent-soft: #d6ebe4; --warn: #b4401f; --warn-soft: #f8e0d8; --ok: #1f6f3a; --ok-soft: #dcefe1;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #121816; --fg: #e6ece9; --muted: #98a6a0; --line: #4b5a54; --card: #1b2421; --card2: #222d29;
+      --accent: #5cc4a6; --accent-soft: #1c3a32; --warn: #ff8f6b; --warn-soft: #3a211a; --ok: #7fd49a; --ok-soft: #1c3a26; color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #121816; --fg: #e6ece9; --muted: #98a6a0; --line: #4b5a54; --card: #1b2421; --card2: #222d29;
+    --accent: #5cc4a6; --accent-soft: #1c3a32; --warn: #ff8f6b; --warn-soft: #3a211a; --ok: #7fd49a; --ok-soft: #1c3a26; color-scheme: dark;
+  }
+  body { background: var(--bg); color: var(--fg); font-family: var(--sans); line-height: 1.55;
+    padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 24px 40px; }
+  main { max-width: 980px; margin: 0 auto; }
+  h1 { font-size: 1.6rem; margin: 0 0 4px; text-wrap: balance; }
+  h2 { font-size: 1.15rem; margin: 36px 0 10px; text-wrap: balance; }
+  .sub { color: var(--muted); margin: 0 0 20px; max-width: 70ch; }
+  .tablewrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
+  table { border-collapse: collapse; width: 100%; min-width: 680px; font-size: .92rem; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  tr:last-child td { border-bottom: 0; }
+  th { color: var(--muted); font-weight: 600; font-size: .78rem; text-transform: uppercase; letter-spacing: .05em; }
+  td.k { font-weight: 600; white-space: nowrap; }
+  td.l { font-family: var(--mono); font-size: .82rem; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  code { font-family: var(--mono); font-size: .86em; background: var(--card2); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+  .q4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; }
+  .q { border: 1px solid var(--line); background: var(--card); border-radius: 10px; padding: 12px 14px; min-width: 0; }
+  .q h3 { margin: 0 0 6px; font-size: .8rem; text-transform: uppercase; letter-spacing: .05em; color: var(--accent); }
+  .q p { margin: 0; }
+  nav.toc ol { margin: 0; padding-left: 20px; columns: 2 260px; }
+  nav.toc a { color: var(--accent); }
+  section.parte { border-top: 1px solid var(--line); padding-top: 4px; }
+  section.parte ul { margin: 6px 0 14px; padding-left: 20px; max-width: 75ch; }
+  section.parte li { margin-bottom: 4px; }
+  .letra { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 6px; background: var(--accent); color: var(--bg); font-size: .85rem; margin-right: 8px; vertical-align: 2px; }
+  figure { margin: 0; border: 1px solid var(--line); border-radius: 10px; background: #fff; padding: 8px; }
+  figure img { display: block; width: 100%; max-width: 900px; margin: 0 auto; height: auto; }
+  figcaption { color: #5d6a65; font-size: .82rem; text-align: center; padding-top: 4px; font-family: var(--mono); }
+  .pill { display: inline-block; font-size: .75rem; padding: 1px 8px; border-radius: 99px; font-weight: 600; white-space: nowrap; }
+  .pill.ok { background: var(--ok-soft); color: var(--ok); }
+  .pill.no { background: var(--warn-soft); color: var(--warn); }
+  .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
+  .note { border: 1px solid var(--line); background: var(--card); border-radius: 10px; padding: 12px 14px; min-width: 0; }
+  .note h3 { margin: 0 0 6px; font-size: .98rem; }
+  .note ul { margin: 0; padding-left: 18px; }
+  .note li { margin-bottom: 4px; }
+  ol.aten { padding-left: 22px; max-width: 80ch; }
+  ol.aten li { margin-bottom: 8px; }
+  .foot { color: var(--muted); font-size: .85rem; margin-top: 32px; border-top: 1px solid var(--line); padding-top: 12px; }
+  .foot p { margin: 4px 0; }
+</style>
+
+<main>
+  <h1>Arquitetura do OCR PDFA Manager em Rust (Fase 7)</h1>
+  <p class="sub">Hoje o projeto é um programa completo de Windows: uma tela (<code>OCR_PDFA_MANAGER.exe</code>) e uma linha de comando (<code>ocr-pdfa-cli.exe</code>) que processam em lote os PDFs de uma pasta. As páginas sem texto ganham uma camada de texto invisível feita por OCR, o arquivo é marcado como PDF/A-2b e o original vai para o Backup. As duas portas de entrada chamam a mesma biblioteca, <code>ocr_pdfa_core</code>, onde está todo o trabalho.</p>
+
+  <div class="q4">
+    <div class="q"><h3>O que dispara</h3><p>A pessoa clica em <b>Iniciar</b> na tela (<code>crates/gui/src/main.rs:224</code>) ou alguém roda <code>ocr-pdfa-cli.exe</code> sem argumentos, no terminal ou no Agendador (<code>crates/cli/src/main.rs:222</code>).</p></div>
+    <div class="q"><h3>O que entra</h3><p>Os PDFs da pasta <code>Entrada</code> (com subpastas) e o <code>Config/config.ini</code>: pastas, modo (Leve, Normal, Máximo), modelo, Jobs, PDF/A e tentativas.</p></div>
+    <div class="q"><h3>O que sai</h3><p>O PDF pesquisável em <code>Saida</code> (mesma árvore de pastas), o original em <code>Backup</code>, <code>Logs/estado.json</code> e <code>processamento.log</code>, e <code>Relatorios/relatorio.csv</code> (Excel a pedido).</p></div>
+    <div class="q"><h3>O que acontece se falhar</h3><p>Página com erro fica sem texto e o arquivo segue. Arquivo com erro fica na Entrada e conta uma tentativa. Erro que para o lote vai para <code>Logs/erro_execucao.log</code> (<code>execucao.rs:102</code>); tela que não abre, para <code>Logs/erro_tela.log</code> e uma caixa de erro (<code>gui/src/main.rs:64</code>).</p></div>
+  </div>
+
+  <h2>Documentos criados</h2>
+  <div class="tablewrap"><table>
+    <tr><th>Arquivo</th><th>O que é</th></tr>
+    <tr><td class="k">docs/arquitetura.html</td><td>Esta página (cópia em <code>analise/arquitetura-ocr-pdfa-fase7.html</code>).</td></tr>
+    <tr><td class="k">docs/img/arq-ocrpdfa-f7-*.png</td><td>Os 7 desenhos. Fonte: <code>analise/fonte-f7/specs.json</code> + <code>gerar.js</code>.</td></tr>
+    <tr><td class="k">empacotar.ps1</td><td>Monta a pasta <code>dist\OCR_PDFA_MANAGER</code> e o .zip para copiar no PC do usuário.</td></tr>
+    <tr><td class="k">docs/LICENCAS-RUST.md</td><td>Licença de cada uma das 217 bibliotecas Rust do exe (gerado por <code>ferramentas/licencas_rust.py</code>).</td></tr>
+    <tr><td class="k">assets/config.padrao.ini, assets/LEIAME.txt</td><td>Config comentado e instruções que vão na pasta do usuário.</td></tr>
+  </table></div>
+
+  <h2>Mapa das partes</h2>
+  <div class="tablewrap"><table>
+    <tr><th>Parte</th><th>O que faz</th><th>Onde</th></tr>
+    <tr><td class="k">A. Build e distribuição</td><td>Junta Tesseract, modelos e código num exe; põe as DLLs ao lado.</td><td class="l">crates/core/build.rs, empacotar.ps1</td></tr>
+    <tr><td class="k">B. Tela</td><td>Janela com botões, log ao vivo, barra de progresso e configurações.</td><td class="l">crates/gui/src/</td></tr>
+    <tr><td class="k">C. Linha de comando</td><td>Lote sem janela, diagnóstico e um arquivo avulso.</td><td class="l">crates/cli/src/main.rs</td></tr>
+    <tr><td class="k">D. Configuração e diagnóstico</td><td>Lê e edita o config.ini, confere a máquina, calcula os workers.</td><td class="l">config.rs, diagnostico.rs, sistema.rs</td></tr>
+    <tr><td class="k">E. Lote</td><td>Planeja, registra estado/log/relatório, move para o Backup.</td><td class="l">execucao.rs, lote.rs, estado.rs, scan.rs, fileops.rs, log.rs, relatorio.rs</td></tr>
+    <tr><td class="k">F. Paralelismo</td><td>1 leitor, N workers de OCR, 1 coordenador que grava.</td><td class="l">paralelo.rs</td></tr>
+    <tr><td class="k">G. Uma página</td><td>Desenha, junta o texto na página certa, PDF/A, gravação segura.</td><td class="l">render.rs, pipeline.rs, textlayer.rs, pdfa.rs</td></tr>
+    <tr><td class="k">H. Motores de OCR</td><td>Tesseract (Leve, Normal) e PaddleOCR com reserva Tesseract (Máximo).</td><td class="l">ocr/mod.rs, ocr/tesseract.rs, ocr/paddle.rs</td></tr>
+    <tr><td class="k">I. Testes</td><td>Testes de unidade e de ponta a ponta, benchmark.</td><td class="l">#[cfg(test)] em cada arquivo, tests/, docs/benchmark*</td></tr>
+  </table></div>
+
+  <h2>Índice</h2>
+  <nav class="toc"><ol>
+    <li><a href="#geral">Visão geral</a></li>
+    <li><a href="#A">A. Build e distribuição</a></li>
+    <li><a href="#B">B. Tela</a></li>
+    <li><a href="#C">C. Linha de comando</a></li>
+    <li><a href="#D">D. Configuração e diagnóstico</a></li>
+    <li><a href="#E">E. Lote</a></li>
+    <li><a href="#F">F. Paralelismo</a></li>
+    <li><a href="#G">G. Uma página</a></li>
+    <li><a href="#H">H. Motores de OCR</a></li>
+    <li><a href="#I">I. Testes</a></li>
+    <li><a href="#libs">Chamadas às bibliotecas</a></li>
+    <li><a href="#funcoes">Mapa das funções</a></li>
+    <li><a href="#testado">Testado e não testado</a></li>
+    <li><a href="#atencao">Pontos de atenção</a></li>
+  </ol></nav>
+
+  <section class="parte" id="geral">
+    <h2>Visão geral</h2>
+    <figure><img src="img/arq-ocrpdfa-f7-1-visao-geral.png" alt="Desenho 1: da tela ou do cli até as pastas de resultado" loading="lazy"><figcaption>arq-ocrpdfa-f7-1-visao-geral.png</figcaption></figure>
+    <ul>
+      <li>São três crates no mesmo workspace: <code>ocr_pdfa_core</code> (biblioteca), <code>ocr-pdfa-cli</code> e <code>ocr-pdfa-manager</code> (tela). A tela e o cli não fazem OCR: chamam <code>execucao::rodar</code> (<code>execucao.rs:92</code>) e mostram os eventos.</li>
+      <li>O mesmo lote serve aos dois. A diferença é só como cada um mostra o cabeçalho e o progresso.</li>
+    </ul>
+  </section>
+
+  <section class="parte" id="A">
+    <h2><span class="letra">A</span>Build e distribuição</h2>
+    <figure><img src="img/arq-ocrpdfa-f7-7-build.png" alt="Desenho 7: o que vai dentro do exe e o que fica ao lado" loading="lazy"><figcaption>arq-ocrpdfa-f7-7-build.png</figcaption></figure>
+    <ul>
+      <li><code>crates/core/build.rs:4</code> exige os 4 modelos em <code>assets/</code> e linka o Tesseract e a Leptonica estáticos do vcpkg (<code>x64-windows-static</code>, <code>build.rs:30</code>).</li>
+      <li>Os modelos entram no exe por <code>include_bytes!</code> em <code>lib.rs</code>: <code>por_best</code>, <code>por_fast</code>, <code>ppocrv6_det_small.onnx</code> e <code>ppocrv6_rec_small.onnx</code>. Por isso cada exe tem uns 50 MB.</li>
+      <li>Ficam ao lado do exe: <code>pdfium.dll</code>, <code>onnxruntime.dll</code> e as 4 DLLs do Visual C++ que o ONNX Runtime pede (<code>msvcp140*</code>, <code>vcruntime140*</code>).</li>
+      <li><code>empacotar.ps1</code> confere tudo, compila em release, monta <code>dist\OCR_PDFA_MANAGER</code> (exe renomeado, pastas vazias, config, LEIAME, licenças) e, com <code>-Zip</code>, gera o .zip (<code>empacotar.ps1:25-85</code>).</li>
+    </ul>
+  </section>
+
+  <section class="parte" id="B">
+    <h2><span class="letra">B</span>Tela</h2>
+    <figure><img src="img/arq-ocrpdfa-f7-6-tela.png" alt="Desenho 6: a tela manda o trabalho para threads e recebe mensagens" loading="lazy"><figcaption>arq-ocrpdfa-f7-6-tela.png</figcaption></figure>
+    <ul>
+      <li>Feita com eframe/egui 0.37. No Windows desenha por wgpu/DX12, com WARP de reserva, porque o OpenGL genérico do Windows é 1.1. No Linux usa glow.</li>
+      <li>Ao abrir, <code>Painel::new</code> (<code>gui/src/main.rs:149</code>) roda o diagnóstico numa thread (<code>:206</code>). <b>Iniciar</b> (<code>:224</code>) cria uma thread que chama <code>execucao::rodar</code>; os eventos voltam por canal e <code>receber</code> (<code>:305</code>) escreve o log e a barra (<code>:711</code>).</li>
+      <li>Configurações: <code>JanelaConfig</code> edita o config.ini sem perder comentários (<code>configuracoes.rs:91</code> → <code>config::atualizar_arquivo</code>, <code>config.rs:214</code>).</li>
+      <li>Se a tela não abrir ou entrar em pânico, <code>avisar_falha</code> grava <code>Logs/erro_tela.log</code> e mostra uma caixa de erro (<code>main.rs:27-84</code>).</li>
+    </ul>
+  </section>
+
+  <section class="parte" id="C">
+    <h2><span class="letra">C</span>Linha de comando</h2>
+    <ul>
+      <li><code>main</code> (<code>cli/src/main.rs:36</code>) aceita: sem argumentos = lote; <code>--diagnostico</code>; um PDF avulso com <code>--modo</code>/<code>--modelo</code>; <code>--jobs</code>.</li>
+      <li>O lote (<code>:222</code>) chama o mesmo <code>execucao::rodar</code> e imprime uma linha de progresso que se reescreve (<code>:384</code>).</li>
+      <li>No Linux o cli se reinicia com <code>OMP_THREAD_LIMIT=1</code> porque o Tesseract do Ubuntu tem OpenMP (<code>sistema.rs:42</code>). No Windows não precisa (vcpkg sem OpenMP).</li>
+    </ul>
+  </section>
+
+  <section class="parte" id="D">
+    <h2><span class="letra">D</span>Configuração e diagnóstico</h2>
+    <ul>
+      <li><code>Config::de_texto</code> (<code>config.rs:153</code>) lê como o configparser do Python: booleanos <code>True/yes/1</code>, caminhos relativos à pasta do programa, modo sem acento. Sem <code>[GERAL]</code> é erro claro. A seção <code>[ONLINE]</code> é lida e ignorada.</li>
+      <li><code>perfil(modo, modelo)</code> (<code>lib.rs:71</code>) decide motor e dpi: Leve = Tesseract fast 200 dpi; Normal = Tesseract best 300 dpi; Máximo = PaddleOCR 300 dpi. <code>Modelo=Best</code> ou <code>Fast</code> força o Tesseract em qualquer modo.</li>
+      <li><code>dimensionar</code> (<code>sistema.rs:66</code>) usa o menor entre Jobs, núcleos físicos e RAM livre × 0,7 ÷ RAM por worker (100 MB fast, 180 MB best, 600 MB Paddle, <code>sistema.rs:11</code>).</li>
+      <li><code>diagnosticar</code> (<code>diagnostico.rs:89</code>) confere config, pastas, disco, pdfium, Tesseract e se o PaddleOCR carrega, e diz quantos workers vai usar.</li>
+    </ul>
+  </section>
+
+  <section class="parte" id="E">
+    <h2><span class="letra">E</span>Lote</h2>
+    <figure><img src="img/arq-ocrpdfa-f7-2-lote.png" alt="Desenho 2: os passos de execucao::rodar_interno" loading="lazy"><figcaption>arq-ocrpdfa-f7-2-lote.png</figcaption></figure>
+    <ul>
+      <li><code>rodar_interno</code> (<code>execucao.rs:111</code>): config → pastas → <code>Estado::abrir</code> → log e relatório → perfil → plano → workers → motores → cabeçalho (<code>:157</code>) → executa (<code>:184-212</code>).</li>
+      <li><code>planejar</code> (<code>lote.rs:141</code>) lista os PDFs (<code>scan.rs:21</code>) e pergunta ao <code>Estado::decidir</code> (<code>estado.rs:157</code>) se cada um deve ser processado: já OK com saída, tentativas esgotadas, RedoOCR.</li>
+      <li><code>Registro</code> (<code>lote.rs:242</code>) é o único que escreve <code>estado.json</code>, log e relatório. <code>concluir</code> (<code>:310</code>) marca OK ou erro, escreve o CSV e move o original para o Backup (<code>fileops.rs:16</code>).</li>
+      <li><code>estado.json</code>, log e CSV seguem o formato do Python (<code>log.rs:26</code>, <code>estado.rs:1</code>), então dá para trocar um pelo outro na mesma pasta.</li>
+      <li>Somente PDF/A e Remover PDF/A não fazem OCR e passam pelo executor simples <code>lote::executar</code> (<code>lote.rs:423</code>).</li>
+    </ul>
+  </section>
+
+  <section class="parte" id="F">
+    <h2><span class="letra">F</span>Paralelismo</h2>
+    <figure><img src="img/arq-ocrpdfa-f7-3-paralelo.png" alt="Desenho 3: leitor, fila limitada, workers e coordenador" loading="lazy"><figcaption>arq-ocrpdfa-f7-3-paralelo.png</figcaption></figure>
+    <ul>
+      <li>Só a thread leitora mexe no pdfium (<code>paralelo.rs:156</code>): abre um arquivo por vez e desenha as páginas sem texto.</li>
+      <li>A fila <code>sync_channel(workers)</code> (<code>:148</code>) segura o leitor quando os workers estão ocupados: a memória não cresce com o tamanho do PDF.</li>
+      <li>Cada worker tem o seu motor (<code>:204</code>). O coordenador junta as páginas de cada arquivo (<code>:245</code>), monta (<code>:296</code>) e chama <code>Registro::concluir</code> (<code>:297</code>).</li>
+      <li>Cancelar é um <code>AtomicBool</code> lido entre páginas (<code>:158</code>); arquivo pela metade não é gravado.</li>
+    </ul>
+  </section>
+
+  <section class="parte" id="G">
+    <h2><span class="letra">G</span>Uma página</h2>
+    <figure><img src="img/arq-ocrpdfa-f7-4-pagina.png" alt="Desenho 4: da página desenhada ao PDF gravado" loading="lazy"><figcaption>arq-ocrpdfa-f7-4-pagina.png</figcaption></figure>
+    <ul>
+      <li>Página que já tem texto não passa pelo OCR (<code>pipeline.rs:74</code>). O texto é lido com <code>chars()</code>, não com <code>all()</code>, porque <code>all()</code> perde texto em página girada (<code>render.rs:50</code>).</li>
+      <li><code>renderizar_cinza</code> (<code>render.rs:65</code>) desenha em BGRx e converte para cinza no Rust, porque o pdfium 8125 devolve página branca no formato cinza.</li>
+      <li><code>montar</code> (<code>pipeline.rs:89</code>) abre o PDF original com lopdf e, por página, <code>textlayer::anexar</code> (<code>textlayer.rs:283</code>) acrescenta um conteúdo com texto invisível (modo 3) usando uma fonte Unicode própria, respeitando rotação e caixa da página.</li>
+      <li><code>pdfa::aplicar</code> (<code>pdfa.rs:34</code>) põe perfil ICC sRGB, XMP com <code>pdfaid</code> e ID. Se não der, grava o PDF comum com aviso (<code>pipeline.rs:138</code>).</li>
+      <li><code>gravar_atomico</code> (<code>pipeline.rs:240</code>) escreve num temporário e renomeia: não sobra PDF quebrado na Saida.</li>
+    </ul>
+  </section>
+
+  <section class="parte" id="H">
+    <h2><span class="letra">H</span>Motores de OCR</h2>
+    <figure><img src="img/arq-ocrpdfa-f7-5-maximo.png" alt="Desenho 5: PaddleOCR com reserva Tesseract" loading="lazy"><figcaption>arq-ocrpdfa-f7-5-maximo.png</figcaption></figure>
+    <ul>
+      <li>Todo motor implementa o trait <code>OcrEngine</code> (<code>ocr/mod.rs</code>): recebe a imagem e devolve palavras com caixa e confiança. Por isso o paralelismo e a camada de texto não sabem qual motor rodou.</li>
+      <li><b>Tesseract</b> (<code>tesseract.rs:115</code>): API C chamada direto (binding escrito à mão), modelo lido da memória, uma instância por worker.</li>
+      <li><b>PaddleOCR</b> (<code>paddle.rs:113</code>): detecção acha as linhas (<code>:150</code>), reconhecimento lê cada linha em lotes de 6 (<code>:184</code>), <code>decodificar</code> tira texto e caixa de cada palavra (<code>:259</code>). Pré e pós-processamento feitos à mão, sem OpenCV.</li>
+      <li><b>Máximo</b> (<code>paddle.rs:399</code>): Paddle primeiro; se der erro, não achar texto ou a confiança da página ficar abaixo de 0,5, refaz a página com Tesseract best e deixa aviso no log.</li>
+      <li>Se o <code>onnxruntime.dll</code> não carregar, <code>criar_motores</code> (<code>execucao.rs:62</code>) avisa e o lote todo usa Tesseract best.</li>
+    </ul>
+  </section>
+
+  <section class="parte" id="I">
+    <h2><span class="letra">I</span>Testes</h2>
+    <ul>
+      <li>53 testes de unidade no núcleo, cada um no fim do próprio arquivo (<code>#[cfg(test)]</code>), incluindo o lote completo com retomada, backup e tentativas (<code>lote.rs:571</code>) e o paralelo com erros isolados (<code>paralelo.rs:479</code>).</li>
+      <li>2 testes de ponta a ponta em <code>crates/core/tests/camada_texto.rs</code>, que precisam de <code>PDFIUM_DIR</code> e <code>ORT_DIR</code>.</li>
+      <li>Benchmark de qualidade e tempo em <code>docs/benchmark.md</code>; scripts em <code>docs/benchmark-fase6/</code>. Validação PDF/A externa com veraPDF 1.28.2.</li>
+    </ul>
+  </section>
+
+  <h2 id="libs">Chamadas às bibliotecas</h2>
+  <div class="tablewrap"><table>
+    <tr><th>Biblioteca</th><th>Chamada</th><th>Para quê</th><th>Onde</th></tr>
+    <tr><td class="k">pdfium (DLL, via pdfium-render 0.9.5)</td><td><code>Pdfium::bind_to_library</code></td><td>Carregar a pdfium.dll da pasta do exe</td><td class="l">render.rs:34</td></tr>
+    <tr><td class="k"></td><td><code>load_pdf_from_byte_slice</code></td><td>Abrir o PDF</td><td class="l">pipeline.rs:70</td></tr>
+    <tr><td class="k"></td><td><code>text().chars()</code></td><td>Saber se a página tem texto</td><td class="l">render.rs:52</td></tr>
+    <tr><td class="k"></td><td><code>render_with_config</code></td><td>Desenhar a página</td><td class="l">render.rs:70</td></tr>
+    <tr><td class="k">Tesseract 5.5.3 (estático)</td><td><code>TessBaseAPICreate</code> / <code>Init</code></td><td>Criar o motor com o modelo da memória</td><td class="l">tesseract.rs:134</td></tr>
+    <tr><td class="k"></td><td><code>SetImage</code> / <code>Recognize</code></td><td>Ler a página</td><td class="l">tesseract.rs:174-184</td></tr>
+    <tr><td class="k"></td><td><code>GetIterator</code></td><td>Palavras, caixas e confiança</td><td class="l">tesseract.rs:242</td></tr>
+    <tr><td class="k">ONNX Runtime 1.31.1 (DLL, via ort 2.0.0-rc.15)</td><td><code>ort::init_from</code></td><td>Carregar onnxruntime.dll</td><td class="l">paddle.rs:73</td></tr>
+    <tr><td class="k"></td><td><code>commit_from_memory</code></td><td>Abrir os modelos embutidos</td><td class="l">paddle.rs:101</td></tr>
+    <tr><td class="k"></td><td><code>Session::run</code></td><td>Detecção e reconhecimento</td><td class="l">paddle.rs:163, 228</td></tr>
+    <tr><td class="k">lopdf 0.46</td><td><code>Document::load_mem</code> / <code>save</code></td><td>Editar o PDF (texto, PDF/A)</td><td class="l">pipeline.rs:95, 234</td></tr>
+    <tr><td class="k">rust_xlsxwriter</td><td><code>Workbook</code></td><td>Exportar o Excel de páginas</td><td class="l">relatorio.rs:190</td></tr>
+    <tr><td class="k">eframe 0.37 / rfd 0.18</td><td><code>run_native</code>, <code>FileDialog</code>, <code>MessageDialog</code></td><td>Janela, escolher pasta, caixa de erro</td><td class="l">gui/src/main.rs:27, configuracoes.rs:285</td></tr>
+  </table></div>
+
+  <h2 id="funcoes">Mapa das funções</h2>
+  <div class="tablewrap"><table>
+    <tr><th>Parte</th><th>Função</th><th>O que faz</th><th>Onde</th></tr>
+    <tr><td class="k">B</td><td><code>main</code> / <code>avisar_falha</code></td><td>Abre a janela; registra falha</td><td class="l">gui/src/main.rs:27, 64</td></tr>
+    <tr><td class="k">B</td><td><code>Painel::iniciar</code></td><td>Começa o lote numa thread</td><td class="l">gui/src/main.rs:224</td></tr>
+    <tr><td class="k">B</td><td><code>Painel::receber</code></td><td>Recebe eventos e atualiza log e barra</td><td class="l">gui/src/main.rs:305</td></tr>
+    <tr><td class="k">B</td><td><code>Painel::exportar_excel</code></td><td>Gera o xlsx numa thread</td><td class="l">gui/src/main.rs:283</td></tr>
+    <tr><td class="k">B</td><td><code>JanelaConfig::salvar</code></td><td>Grava as configurações</td><td class="l">configuracoes.rs:91</td></tr>
+    <tr><td class="k">C</td><td><code>executar</code> / <code>processar_lote</code></td><td>Lê argumentos; roda o lote</td><td class="l">cli/src/main.rs:61, 222</td></tr>
+    <tr><td class="k">D</td><td><code>Config::de_texto</code></td><td>Lê o config.ini</td><td class="l">config.rs:153</td></tr>
+    <tr><td class="k">D</td><td><code>atualizar_arquivo</code></td><td>Edita chaves preservando comentários</td><td class="l">config.rs:214</td></tr>
+    <tr><td class="k">D</td><td><code>perfil</code></td><td>Modo + modelo → motor e dpi</td><td class="l">lib.rs:71</td></tr>
+    <tr><td class="k">D</td><td><code>dimensionar</code></td><td>Quantos workers</td><td class="l">sistema.rs:66</td></tr>
+    <tr><td class="k">D</td><td><code>diagnosticar</code></td><td>Confere a máquina e o config</td><td class="l">diagnostico.rs:89</td></tr>
+    <tr><td class="k">E</td><td><code>rodar</code> / <code>rodar_interno</code></td><td>O lote do começo ao fim</td><td class="l">execucao.rs:92, 111</td></tr>
+    <tr><td class="k">E</td><td><code>criar_motores</code></td><td>Um motor por worker, com reserva</td><td class="l">execucao.rs:62</td></tr>
+    <tr><td class="k">E</td><td><code>planejar</code></td><td>O que processar e por quê</td><td class="l">lote.rs:141</td></tr>
+    <tr><td class="k">E</td><td><code>Estado::decidir</code></td><td>Regras de retomada</td><td class="l">estado.rs:157</td></tr>
+    <tr><td class="k">E</td><td><code>Registro::concluir</code></td><td>Estado, log, CSV, Backup</td><td class="l">lote.rs:310</td></tr>
+    <tr><td class="k">E</td><td><code>mover_para_backup</code></td><td>Move espelhando subpastas</td><td class="l">fileops.rs:16</td></tr>
+    <tr><td class="k">E</td><td><code>Relatorio::exportar_excel</code></td><td>Planilha de páginas</td><td class="l">relatorio.rs:73</td></tr>
+    <tr><td class="k">F</td><td><code>paralelo::executar</code></td><td>Leitor, workers e coordenador</td><td class="l">paralelo.rs:120</td></tr>
+    <tr><td class="k">G</td><td><code>renderizar_cinza</code></td><td>Página → imagem cinza</td><td class="l">render.rs:65</td></tr>
+    <tr><td class="k">G</td><td><code>montar</code></td><td>Camada de texto + PDF/A + gravação</td><td class="l">pipeline.rs:89</td></tr>
+    <tr><td class="k">G</td><td><code>textlayer::anexar</code></td><td>Texto invisível na posição certa</td><td class="l">textlayer.rs:283</td></tr>
+    <tr><td class="k">G</td><td><code>pdfa::aplicar</code> / <code>remover</code></td><td>Marca ou desmarca PDF/A-2b</td><td class="l">pdfa.rs:34, 72</td></tr>
+    <tr><td class="k">H</td><td><code>Tesseract::reconhecer</code></td><td>OCR com Tesseract</td><td class="l">tesseract.rs:164</td></tr>
+    <tr><td class="k">H</td><td><code>Paddle::linhas</code></td><td>Detecção + reconhecimento</td><td class="l">paddle.rs:144</td></tr>
+    <tr><td class="k">H</td><td><code>caixas_do_mapa</code></td><td>Mapa de probabilidade → caixas das linhas</td><td class="l">paddle.rs:596</td></tr>
+    <tr><td class="k">H</td><td><code>Maximo::reconhecer</code></td><td>Paddle com reserva Tesseract</td><td class="l">paddle.rs:399</td></tr>
+  </table></div>
+
+  <h2 id="testado">Testado e não testado</h2>
+  <div class="grid2">
+    <div class="note"><h3><span class="pill ok">testado</span></h3><ul>
+      <li>Felipe, no Windows: build pelo BUILD.md, cli com 148 páginas em 21 s (Leve, 4 workers), tela da Fase 5 funcionando.</li>
+      <li>Eu, no Linux: 53 testes de unidade e 2 de ponta a ponta passando; clippy limpo também para o alvo Windows.</li>
+      <li>Eu: veraPDF dá PASS PDF/A-2b nas saídas Normal e Máximo.</li>
+      <li>Eu: PaddleOCR com CER 0,7% contra 6,6% do Tesseract nas páginas difíceis do benchmark; reserva quando falta a DLL do ONNX.</li>
+      <li>Eu: o zip da Fase 6 compila do zero, offline.</li>
+    </ul></div>
+    <div class="note"><h3><span class="pill no">não testado</span></h3><ul>
+      <li>Modo Máximo no Windows: carregar <code>onnxruntime.dll</code> e as DLLs do Visual C++ ao lado do exe.</li>
+      <li><code>empacotar.ps1</code>: não consegui rodar PowerShell aqui.</li>
+      <li>O critério da fase: copiar a pasta e rodar num Windows 10 e num 11 limpos.</li>
+      <li>PDFs reais que falhavam no Python (o benchmark usou páginas sintéticas).</li>
+      <li>Tela e cli rodando ao mesmo tempo na mesma pasta.</li>
+    </ul></div>
+  </div>
+
+  <h2 id="atencao">Pontos de atenção</h2>
+  <ol class="aten">
+    <li><b>5 DLLs a mais por causa do Máximo.</b> <code>onnxruntime.dll</code> e 4 do Visual C++. Um ONNX Runtime estático deixaria tudo num exe só, mas exige compilar o ONNX Runtime (demorado) ou achar um build estático confiável.</li>
+    <li><b>Exe de ~50 MB com os modelos dentro.</b> Simples de copiar, mas trocar modelo exige recompilar. Alternativa: pasta <code>Modelos\</code> ao lado do exe.</li>
+    <li><b>RAM do Máximo.</b> ~430 MB por worker com o arena desligado (era 1,4–1,6 GB), ao custo de ~20% de tempo. O cálculo de workers usa 600 MB por segurança.</li>
+    <li><b>Limiar da reserva (0,5) calibrado só em páginas sintéticas.</b> Precisa de PDFs reais para confirmar.</li>
+    <li><b>Só português embutido.</b> <code>Idioma</code> diferente de <code>por</code> vira aviso e usa <code>por</code> (<code>execucao.rs:130</code>). Pergunta aberta.</li>
+    <li><b><code>ort</code> é versão candidata</b> (2.0.0-rc.15). Fixada com <code>=</code>, mas a API pode mudar na 2.0 final.</li>
+    <li><b>Tesseract do vcpkg puxa curl e libarchive</b> que não usamos. Aumenta o build e o exe.</li>
+    <li><b>Sem detector de orientação.</b> Página escaneada de cabeça para baixo sai com texto ruim nos dois motores.</li>
+    <li><b>Ordem de leitura simples no Paddle</b> (de cima para baixo, linha a linha). Em páginas de duas colunas a busca funciona, mas copiar e colar pode misturar colunas.</li>
+    <li><b>Sem trava contra duas execuções</b> na mesma pasta (tela + cli agendado). As duas escreveriam o mesmo <code>estado.json</code>.</li>
+    <li><b>Texto do cabeçalho repetido</b> na tela (<code>gui/src/main.rs:380</code>) e no cli (<code>cli/src/main.rs:360</code>).</li>
+  </ol>
+
+  <div class="foot">
+    <p>Gerado em 19/11/2026, ao fim da Fase 7. Fonte: código em <code>ocr-pdfa-fase7.zip</code> (crates/core, crates/cli, crates/gui, build.rs, empacotar.ps1).</p>
+    <p>Sem tokens nem credenciais nesta página.</p>
+    <p>Para atualizar: editar <code>docs/arquitetura.html</code>; desenhos em <code>analise/fonte-f7/specs.json</code> e <code>node gerar.js &lt;pasta img&gt;</code>.</p>
+  </div>
+</main>

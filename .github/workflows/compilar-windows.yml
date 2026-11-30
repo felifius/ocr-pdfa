@@ -1,0 +1,145 @@
+# Compila o OCR PDFA v2 no Windows e entrega o zip com OCR_PDFA_v2.exe + pasta bibliotecas.
+#
+# - Rodar à mão: aba Actions > "Compilar Windows" > Run workflow. O zip fica em Artifacts.
+# - Release: empurrar uma tag v* (ex.: v2.0.1). O zip vai para a página Releases.
+#
+# Segue o BUILD.md (mesmas versões e hashes). Tesseract/Leptonica do vcpkg ficam em cache:
+# a 1ª execução leva ~30-40 min, as próximas ~10-15 min.
+name: Compilar Windows
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+env:
+  VCPKG_TAG: "2026.10.16"
+  VCPKG_ROOT: C:\vcpkg-ocr
+  PDFIUM_DIR_BASE: ${{ github.workspace }}\deps\pdfium
+  ONNX_DIR: ${{ github.workspace }}\deps\onnxruntime
+
+jobs:
+  compilar:
+    runs-on: windows-2025
+    timeout-minutes: 180
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+
+      # --- vcpkg + Tesseract estático (passo 2 do BUILD.md) ---
+      # salvo logo depois do install (não no fim), para não perder 30 min se outro passo falhar
+      - name: Restaurar cache do vcpkg (Tesseract/Leptonica)
+        id: cache-vcpkg
+        uses: actions/cache/restore@v4
+        with:
+          path: C:\vcpkg-ocr\installed
+          key: vcpkg-${{ env.VCPKG_TAG }}-tesseract-x64-windows-static-v1
+
+      - name: vcpkg e Tesseract
+        run: |
+          $ErrorActionPreference = "Stop"
+          # a pasta pode já existir (cache restaurado em installed\)
+          New-Item -ItemType Directory -Force $env:VCPKG_ROOT | Out-Null
+          git -C $env:VCPKG_ROOT init -q
+          git -C $env:VCPKG_ROOT fetch -q --depth 1 https://github.com/microsoft/vcpkg "refs/tags/$($env:VCPKG_TAG)"
+          git -C $env:VCPKG_ROOT checkout -q -f FETCH_HEAD
+          & "$env:VCPKG_ROOT\bootstrap-vcpkg.bat" -disableMetrics
+          & "$env:VCPKG_ROOT\vcpkg.exe" install tesseract:x64-windows-static --clean-after-build
+          if ($LASTEXITCODE -ne 0) { throw "vcpkg install falhou" }
+          & "$env:VCPKG_ROOT\vcpkg.exe" list tesseract
+
+      - name: Salvar cache do vcpkg
+        if: steps.cache-vcpkg.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: C:\vcpkg-ocr\installed
+          key: vcpkg-${{ env.VCPKG_TAG }}-tesseract-x64-windows-static-v1
+
+      # --- modelos, pdfium e ONNX Runtime (passos 3, 3b, 4 e 4b), com conferência de hash ---
+      - name: Baixar modelos e bibliotecas
+        run: |
+          $ErrorActionPreference = "Stop"
+          $ProgressPreference = "SilentlyContinue"
+          function Baixar($url, $arquivo, $hash) {
+            Invoke-WebRequest $url -OutFile $arquivo
+            $h = (Get-FileHash $arquivo -Algorithm SHA256).Hash
+            if ($h -ne $hash) { throw "Hash diferente em $arquivo`n esperado $hash`n obtido   $h" }
+          }
+          New-Item -ItemType Directory -Force deps | Out-Null
+          Baixar https://raw.githubusercontent.com/tesseract-ocr/tessdata_best/4.1.0/por.traineddata assets\por_best.traineddata 711DE9DBB8052067BD42F16B9119967F30BADA80D57E2EF24F65D09F531ADB04
+          Baixar https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/4.1.0/por.traineddata assets\por_fast.traineddata C4932B937207A9514B7514D518B931A99938C02A28A5A5A553F8599ED58B7DEB
+
+          Baixar https://files.pythonhosted.org/packages/59/07/203065283bba0c5e9c10af3602dc25ab3e59ee54dc2d1d22c8faeabf5ed8/rapidocr-3.10.0-py3-none-any.whl deps\rapidocr.zip 2FC34E26CD0F48514804A94F8832283039C7334076BFF60768B1FED9AD068050
+          Expand-Archive deps\rapidocr.zip deps\rapidocr -Force
+          Copy-Item deps\rapidocr\rapidocr\models\PP-OCRv6_det_small.onnx assets\ppocrv6_det_small.onnx
+          Copy-Item deps\rapidocr\rapidocr\models\PP-OCRv6_rec_small.onnx assets\ppocrv6_rec_small.onnx
+          foreach ($m in @(@("assets\ppocrv6_det_small.onnx", "090F04ABCD9D9A7498BC4EBF677E4CB9BDCE1FE4197DDB7E529F1EF44E1FF94F"), @("assets\ppocrv6_rec_small.onnx", "6F327246B50388F3C176AE304BD95767EA6DC0C9AE92153EF8CBE210B3C14884"))) {
+            if ((Get-FileHash $m[0] -Algorithm SHA256).Hash -ne $m[1]) { throw "Hash diferente em $($m[0])" }
+          }
+
+          Baixar "https://github.com/bblanchon/pdfium-binaries/releases/download/chromium%2F8125/pdfium-win-x64.tgz" deps\pdfium-win-x64.tgz 9A964261760CFF52570AABF038AB346D3A5034DD8B30D0D5FE8861235D356B8B
+          New-Item -ItemType Directory -Force $env:PDFIUM_DIR_BASE | Out-Null
+          tar -xzf deps\pdfium-win-x64.tgz -C $env:PDFIUM_DIR_BASE
+
+          Baixar https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/1.31.1/microsoft.ml.onnxruntime.1.31.1.nupkg deps\onnxruntime.zip 6871CCBC97F3D5BDB4095A1DCEC33AA78D56F6ED8DE5980EF5FA1D9F2E7C679A
+          Expand-Archive deps\onnxruntime.zip $env:ONNX_DIR -Force
+          if ((Get-FileHash "$env:ONNX_DIR\runtimes\win-x64\native\onnxruntime.dll" -Algorithm SHA256).Hash -ne "CB2FA518B18356617F6F9F460C012501DA2819EC7E5C1D80BD8F5DE20492DB0C") { throw "Hash diferente no onnxruntime.dll" }
+
+      # --- Rust (a versão vem do rust-toolchain.toml) ---
+      - name: Cache do Cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~\.cargo\registry
+            ~\.cargo\git
+            target
+          key: cargo-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+          restore-keys: cargo-
+
+      - name: Rust
+        run: |
+          rustup show
+          cargo --version
+
+      # --- compilar e montar a pasta (passo 5 + empacotar.ps1) ---
+      - name: Compilar e empacotar
+        run: |
+          .\empacotar.ps1 -Pdfium $env:PDFIUM_DIR_BASE -Onnx $env:ONNX_DIR -Zip
+          if (-not $?) { throw "empacotar.ps1 falhou" }
+
+      - name: Nome do zip
+        id: nome
+        run: |
+          $versao = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+          $nome = "OCR_PDFA_v$versao.zip"
+          Move-Item dist\OCR_PDFA_v2.zip "dist\$nome"
+          "arquivo=dist\$nome" >> $env:GITHUB_OUTPUT
+          "nome=$nome" >> $env:GITHUB_OUTPUT
+
+      - name: Guardar o zip (Artifacts)
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.nome.outputs.nome }}
+          path: ${{ steps.nome.outputs.arquivo }}
+          if-no-files-found: error
+
+      - name: Testes do núcleo
+        env:
+          PDFIUM_DIR: ${{ env.PDFIUM_DIR_BASE }}\bin
+        run: |
+          cargo test --release -p ocr_pdfa_core
+          if ($LASTEXITCODE -ne 0) { throw "testes falharam" }
+
+      - name: Publicar release (só em tag v*)
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${{ github.ref_name }}" "${{ steps.nome.outputs.arquivo }}" `
+            --title "OCR PDFA ${{ github.ref_name }}" `
+            --notes "Baixe o zip, extraia e rode OCR_PDFA_v2.exe (a pasta bibliotecas precisa ficar ao lado do exe). Config, Entrada, Saida e Logs são criadas na primeira execução."

@@ -1,0 +1,26 @@
+[package]
+name = "ocr_pdfa_gui"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "ocr-pdfa-manager"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+ocr_pdfa_core.workspace = true
+pdfium-render.workspace = true
+
+# Windows: wgpu (Direct3D 12, com o renderizador por software WARP do próprio
+# Windows quando não há placa de vídeo: Sandbox, VMs, acesso remoto). O OpenGL
+# genérico do Windows é 1.1 e não roda o glow.
+[target.'cfg(windows)'.dependencies]
+eframe = { workspace = true, features = ["wgpu"] }
+rfd.workspace = true
+
+# Linux (só desenvolvimento): glow/OpenGL, que roda no Xvfb com o Mesa.
+[target.'cfg(not(windows))'.dependencies]
+eframe = { workspace = true, features = ["glow"] }

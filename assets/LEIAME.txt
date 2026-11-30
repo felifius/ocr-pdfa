@@ -1,0 +1,45 @@
+﻿OCR PDFA v2
+================
+
+Transforma PDFs escaneados em PDFs pesquisáveis (com texto selecionável) e, se quiser,
+em PDF/A-2b para arquivamento. Funciona sem internet e sem instalar nada: basta copiar o OCR_PDFA_v2.exe
+e a pasta bibliotecas, juntos, para uma pasta onde você possa gravar
+(ex.: Documentos ou C:\OCR_PDFA_v2; não use Arquivos de Programas).
+
+COMO USAR
+1. Coloque os PDFs na pasta Entrada (pode ter subpastas).
+2. Abra OCR_PDFA_v2.exe. Ele confere o ambiente e mostra "Diagnóstico OK".
+   A fila já mostra os PDFs da Entrada, separados por subpasta, com o número de
+   páginas. Para usar outra pasta, clique em "Trocar..." ao lado de ENTRADA.
+3. Clique em "Iniciar" e acompanhe o progresso.
+   A fila mostra cada arquivo com sua barra: ✔ Pronto, ⚠ Conferir (gravado, mas com
+   algo a olhar), ✖ Erro (fica na Entrada). Clique numa linha para ver os detalhes à
+   direita e abrir o PDF pronto. O modo (Leve, Normal, Máximo) fica no topo.
+4. Os PDFs prontos ficam em Saida, com a mesma estrutura de pastas. Os originais vão
+   para Backup. O relatório fica em Relatorios.
+   O PDF pronto mantém a data de modificação do original (ManterData no config).
+   No PDF/A, o programa corrige sozinho o que é só metadado (campos próprios do
+   XMP, links sem a opção de impressão, perfil de cor) e avisa em "Conferir" o que
+   não tem conserto automático: fonte não incorporada, anexo dentro do PDF.
+
+CONFIGURAÇÕES
+Botão "Abrir Configurações", ou edite Config\config.ini no Bloco de Notas.
+Modo Leve: mais rápido. Normal: equilíbrio. Máximo: o que lê melhor scans ruins
+(carimbos, borrões, xerox), levando cerca do dobro do tempo do Normal.
+
+SE ALGO DER ERRADO
+- O diagnóstico aponta o problema no "Log de Verificação".
+- Erros por arquivo: Logs\processamento.log. Erro geral: Logs\erro_execucao.log.
+  Erro da janela: Logs\erro_tela.log.
+- Fechar a janela, cancelar ou faltar energia no meio não estraga nada: o arquivo
+  continua na próxima vez a partir da página onde parou (Logs\retomada guarda as
+  páginas prontas e é apagada sozinha no fim).
+
+ARQUIVOS
+OCR_PDFA_v2.exe        o programa (abra este)
+bibliotecas\           não apague nem mova: o programa precisa dela ao lado do exe
+  pdfium.dll           leitura e desenho das páginas do PDF
+  onnxruntime.dll      motor do modo Máximo (com msvcp140*.dll e vcruntime140*.dll)
+  Licencas\            licenças dos componentes de terceiros
+Na primeira vez, o programa cria ao lado do exe as pastas Config (com o config.ini),
+Entrada, Saida, Backup, Logs e Relatorios.

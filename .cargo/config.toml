@@ -1,0 +1,4 @@
+# CRT estático no Windows: o exe não depende do VC++ Redistributable
+# e o vcpkg-rs passa a procurar o triplet x64-windows-static.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
