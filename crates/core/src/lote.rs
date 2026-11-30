@@ -578,7 +578,9 @@ mod testes {
             anyhow::bail!("PDF inválido");
         }
         fs::create_dir_all(item.arquivo.destino.parent().unwrap())?;
-        fs::copy(&item.arquivo.origem, &item.arquivo.destino)?;
+        // read+write, não fs::copy: no Windows o copy mantém a data do original e o
+        // teste do ManterData=False passaria a falhar
+        fs::write(&item.arquivo.destino, fs::read(&item.arquivo.origem)?)?;
         prog(item.paginas, item.paginas);
         Ok(ResultadoArquivo::default())
     }
