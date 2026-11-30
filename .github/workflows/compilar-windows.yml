@@ -1,7 +1,8 @@
 # Compila o OCR PDFA v2 no Windows e entrega o zip com OCR_PDFA_v2.exe + pasta bibliotecas.
 #
-# - Rodar à mão: aba Actions > "Compilar Windows" > Run workflow. O zip fica em Artifacts.
-# - Release: empurrar uma tag v* (ex.: v2.0.1). O zip vai para a página Releases.
+# Roda a cada push na main (e à mão: aba Actions > "Compilar Windows" > Run workflow).
+# O zip fica em Artifacts. Se a versão do Cargo.toml (ex.: 2.0.1) ainda não tem release,
+# cria o release v2.0.1 com o zip; para um release novo, basta subir a versão.
 #
 # Segue o BUILD.md (mesmas versões e hashes). Tesseract/Leptonica do vcpkg ficam em cache:
 # a 1ª execução leva ~30-40 min, as próximas ~10-15 min.
@@ -10,7 +11,12 @@ name: Compilar Windows
 on:
   workflow_dispatch:
   push:
-    tags: ["v*"]
+    branches: [main]
+    paths-ignore: ["**.md", "docs/**"]
+
+concurrency:
+  group: compilar-windows
+  cancel-in-progress: false
 
 permissions:
   contents: write
@@ -120,6 +126,7 @@ jobs:
           Move-Item dist\OCR_PDFA_v2.zip "dist\$nome"
           "arquivo=dist\$nome" >> $env:GITHUB_OUTPUT
           "nome=$nome" >> $env:GITHUB_OUTPUT
+          "versao=$versao" >> $env:GITHUB_OUTPUT
 
       - name: Guardar o zip (Artifacts)
         uses: actions/upload-artifact@v4
@@ -135,11 +142,19 @@ jobs:
           cargo test --release -p ocr_pdfa_core
           if ($LASTEXITCODE -ne 0) { throw "testes falharam" }
 
-      - name: Publicar release (só em tag v*)
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Publicar release (se a versão ainda não tem)
+        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "${{ github.ref_name }}" "${{ steps.nome.outputs.arquivo }}" `
-            --title "OCR PDFA ${{ github.ref_name }}" `
+          $tag = "v${{ steps.nome.outputs.versao }}"
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -eq 0) {
+            Write-Host "Release $tag já existe; o zip desta execução está em Artifacts."
+            exit 0
+          }
+          gh release create $tag "${{ steps.nome.outputs.arquivo }}" `
+            --target "${{ github.sha }}" `
+            --title "OCR PDFA $tag" `
             --notes "Baixe o zip, extraia e rode OCR_PDFA_v2.exe (a pasta bibliotecas precisa ficar ao lado do exe). Config, Entrada, Saida e Logs são criadas na primeira execução."
+          if ($LASTEXITCODE -ne 0) { throw "gh release create falhou" }
