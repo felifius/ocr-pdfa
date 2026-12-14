@@ -1,0 +1,30 @@
+# O GitHub apaga um cache que fica 7 dias sem uso; aí a compilação volta a levar ~35 min
+# (Tesseract do zero). Este job só lê os caches a cada 3 dias para mantê-los vivos.
+# Em repositório público não gasta minutos pagos.
+name: Manter cache
+
+on:
+  schedule:
+    - cron: "17 9 */3 * *"
+  workflow_dispatch:
+
+jobs:
+  manter:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ler o cache do vcpkg (Tesseract/Leptonica)
+        uses: actions/cache/restore@v4
+        with:
+          path: C:\vcpkg-ocr\installed
+          key: vcpkg-2026.10.16-tesseract-x64-windows-static-v1
+      - name: Ler o cache do Cargo
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~\.cargo\registry
+            ~\.cargo\git
+            target
+          key: cargo-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+          restore-keys: cargo-

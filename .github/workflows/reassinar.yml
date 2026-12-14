@@ -1,0 +1,65 @@
+# Troca só a assinatura de um release que já existe, sem compilar nada (~2 min).
+# Aba Actions > "Reassinar release" > Run workflow (deixe a versão vazia para o último release).
+# Usa os secrets SIGN_PFX e SIGN_PFX_PASSWORD de agora.
+name: Reassinar release
+
+on:
+  workflow_dispatch:
+    inputs:
+      versao:
+        description: "Tag do release (ex.: v2.0.2). Vazio = o último."
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  reassinar:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Baixar o zip do release
+        id: baixar
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $tag = "${{ inputs.versao }}"
+          if (-not $tag) { $tag = gh release view --json tagName -q .tagName }
+          New-Item -ItemType Directory -Force r | Out-Null
+          gh release download $tag --pattern "*.zip" --dir r
+          if ($LASTEXITCODE -ne 0) { throw "não achei o zip do release $tag" }
+          $zip = Get-ChildItem r\*.zip | Select-Object -First 1
+          Expand-Archive $zip.FullName r\x -Force
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+          "zip=$($zip.Name)" >> $env:GITHUB_OUTPUT
+
+      - name: Assinar
+        env:
+          SIGN_PFX: ${{ secrets.SIGN_PFX || vars.SIGN_PFX }}
+          SIGN_PFX_PASSWORD: ${{ secrets.SIGN_PFX_PASSWORD || vars.SIGN_PFX_PASSWORD }}
+        run: |
+          if (-not $env:SIGN_PFX) { throw "SIGN_PFX não definido" }
+          $exe = Get-ChildItem r\x -Recurse -Filter OCR_PDFA_v2.exe | Select-Object -First 1
+          # tira a assinatura anterior (se houver) e assina de novo
+          $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName | Select-Object -Last 1
+          & $signtool.FullName remove /s $exe.FullName 2>$null
+          .\ferramentas\assinar.ps1 $exe.FullName
+          if (-not $?) { throw "assinatura falhou" }
+
+      - name: Trocar o zip no release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $zip = "r\${{ steps.baixar.outputs.zip }}"
+          Remove-Item $zip
+          Compress-Archive -Path r\x\* -DestinationPath $zip
+          gh release upload "${{ steps.baixar.outputs.tag }}" $zip --clobber
+          if ($LASTEXITCODE -ne 0) { throw "upload falhou" }

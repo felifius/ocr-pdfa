@@ -53,23 +53,8 @@ foreach ($p in $bib, $lic, "$lic\pdfium", "$lic\vcpkg") {
 }
 Copy-Item target\release\ocr-pdfa-manager.exe "$Destino\OCR_PDFA_v2.exe"
 
-# assinatura (opcional): SIGN_PFX = certificado .pfx em base64, SIGN_PFX_PASSWORD = senha
-if ($env:SIGN_PFX) {
-    $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" -ErrorAction SilentlyContinue | Sort-Object FullName | Select-Object -Last 1
-    if (-not $signtool) { throw "signtool.exe não encontrado (Windows SDK)" }
-    $pfx = Join-Path ([System.IO.Path]::GetTempPath()) "ocr-pdfa-assinatura.pfx"
-    try {
-        [System.IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String(($env:SIGN_PFX -replace '\s', '')))
-        & $signtool.FullName sign /f $pfx /p $env:SIGN_PFX_PASSWORD /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /d "OCR PDFA v2" "$Destino\OCR_PDFA_v2.exe"
-        if ($LASTEXITCODE -ne 0) { throw "signtool falhou" }
-    } finally {
-        Remove-Item $pfx -ErrorAction SilentlyContinue
-    }
-    $a = Get-AuthenticodeSignature "$Destino\OCR_PDFA_v2.exe"
-    Write-Host "Assinado por: $($a.SignerCertificate.Subject) (status: $($a.Status))"
-} else {
-    Write-Warning "SIGN_PFX não definido: exe sem assinatura."
-}
+# assinatura (opcional; ver ferramentas\assinar.ps1)
+& "$PSScriptRoot\ferramentas\assinar.ps1" "$Destino\OCR_PDFA_v2.exe"
 Copy-Item "$Pdfium\bin\pdfium.dll" $bib
 Copy-Item $ortDll $bib
 foreach ($d in $dllsCrt) { Copy-Item "$($crt.FullName)\$d" $bib }
