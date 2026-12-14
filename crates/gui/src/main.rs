@@ -41,7 +41,12 @@ fn main() {
         viewport: egui::ViewportBuilder::default()
             .with_title("OCR PDFA v2")
             .with_inner_size([1180.0, 760.0])
-            .with_min_inner_size([900.0, 600.0]),
+            .with_min_inner_size([900.0, 600.0])
+            .with_icon(egui::IconData {
+                rgba: include_bytes!("../../../assets/icone-64.rgba").to_vec(),
+                width: 64,
+                height: 64,
+            }),
         centered: true,
         ..Default::default()
     };

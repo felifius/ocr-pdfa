@@ -170,15 +170,8 @@ impl Painel {
 
     fn cabecalho(&mut self, ui: &mut egui::Ui, rodando: bool) {
         ui.horizontal(|ui| {
-            let (r, _) = ui.allocate_exact_size(vec2(34.0, 24.0), Sense::hover());
-            ui.painter().rect_filled(r, CornerRadius::same(6), AZUL);
-            ui.painter().text(
-                r.center(),
-                Align2::CENTER_CENTER,
-                "OCR",
-                negrito(10.5),
-                Color32::WHITE,
-            );
+            let (r, _) = ui.allocate_exact_size(vec2(30.0, 26.0), Sense::hover());
+            simbolo_grm(ui.painter(), r);
             ui.label(
                 RichText::new("OCR PDFA v2")
                     .font(negrito(16.0))
@@ -979,4 +972,33 @@ fn faixa_resumo(ui: &mut egui::Ui, r: &ResumoFinal) {
                 None => ui.label(RichText::new(conselho).color(TEXTO)),
             };
         });
+}
+
+/// Símbolo GRM (folhas + barra vermelha), na geometria de assets/logo-grm.png
+/// (ferramentas/desenhar_logo.py gera o .ico com os mesmos retângulos).
+fn simbolo_grm(p: &egui::Painter, r: egui::Rect) {
+    // retângulos (x0, y0, x1, y1) em px da imagem original
+    const PRETO: [(f32, f32, f32, f32); 7] = [
+        (1422.0, 91.0, 1500.0, 96.0),
+        (1495.0, 91.0, 1500.0, 184.0),
+        (1409.0, 103.0, 1487.0, 108.0),
+        (1482.0, 103.0, 1487.0, 196.0),
+        (1422.0, 124.0, 1471.0, 129.0),
+        (1422.0, 140.0, 1471.0, 145.0),
+        (1422.0, 155.0, 1471.0, 160.0),
+    ];
+    const BARRA: (f32, f32, f32, f32) = (1531.0, 70.0, 1538.0, 217.0);
+    let (w, h) = (1538.0 - 1409.0, 217.0 - 70.0);
+    let esc = (r.width() / w).min(r.height() / h);
+    let o = r.center() - vec2(w * esc / 2.0, h * esc / 2.0);
+    let ret = |(a, b, c, d): (f32, f32, f32, f32)| {
+        egui::Rect::from_min_max(
+            o + vec2((a - 1409.0) * esc, (b - 70.0) * esc),
+            o + vec2((c - 1409.0) * esc, (d - 70.0) * esc),
+        )
+    };
+    for q in PRETO {
+        p.rect_filled(ret(q), 0.0, Color32::from_rgb(0x22, 0x22, 0x22));
+    }
+    p.rect_filled(ret(BARRA), 0.0, Color32::from_rgb(0xB2, 0x27, 0x3A));
 }
