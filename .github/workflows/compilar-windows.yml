@@ -113,7 +113,10 @@ jobs:
           cargo --version
 
       # --- compilar e montar a pasta (passo 5 + empacotar.ps1) ---
-      - name: Compilar e empacotar
+      - name: Compilar, assinar e empacotar
+        env:
+          SIGN_PFX: ${{ secrets.SIGN_PFX || vars.SIGN_PFX }}
+          SIGN_PFX_PASSWORD: ${{ secrets.SIGN_PFX_PASSWORD || vars.SIGN_PFX_PASSWORD }}
         run: |
           .\empacotar.ps1 -Pdfium $env:PDFIUM_DIR_BASE -Onnx $env:ONNX_DIR -Zip
           if (-not $?) { throw "empacotar.ps1 falhou" }
