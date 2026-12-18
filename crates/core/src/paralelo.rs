@@ -568,8 +568,12 @@ mod testes {
         assert_eq!((t.processados, t.erros), (3, 1), "{tela:?}");
         let esperado: Vec<String> = (1..=40).map(|i| format!("p{i}")).collect();
         assert_eq!(ler_saida(&a, "grande.pdf"), esperado.join(" "));
+        assert!(
+            !a.pastas.saida.join("misto.pdf").exists(),
+            "página com erro: _CONFERIR"
+        );
         assert_eq!(
-            ler_saida(&a, "misto.pdf"),
+            ler_saida(&a, "misto_CONFERIR.pdf"),
             "p5 texto erro(falha ao renderizar) erro(falha no OCR) p7"
         );
         assert_eq!(ler_saida(&a, "vazio.pdf"), "");

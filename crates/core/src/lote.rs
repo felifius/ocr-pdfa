@@ -204,6 +204,8 @@ pub enum Evento<'a> {
     },
     Concluido {
         item: &'a Item,
+        /// Caminho final da saída (com `_CONFERIR` quando há o que conferir).
+        saida: &'a Path,
         marca: &'static str,
         resultado: &'a ResultadoArquivo,
     },
@@ -323,6 +325,11 @@ impl<'c> Registro<'c> {
         let destino = &item.arquivo.destino;
         match resultado {
             Ok(r) => {
+                let conferir = !r.erros_pagina.is_empty() || !r.avisos.is_empty();
+                let destino = &fileops::nomear_saida(destino, conferir).unwrap_or_else(|e| {
+                    eventos(Evento::Aviso(format!("{e:#}")));
+                    destino.clone()
+                });
                 if let Err(e) = self.estado.marcar_ok(&chave) {
                     eventos(Evento::Aviso(format!("{e:#}")));
                 }
@@ -340,7 +347,7 @@ impl<'c> Registro<'c> {
                 {
                     eventos(Evento::Aviso(format!("{e:#}")));
                 }
-                let mut dados = json!({"arquivo": chave});
+                let mut dados = json!({"arquivo": chave, "saida": destino.to_string_lossy()});
                 if !r.erros_pagina.is_empty() {
                     dados["paginas_com_erro"] = json!(erro_rel);
                 }
@@ -353,6 +360,7 @@ impl<'c> Registro<'c> {
                 self.logger.ok(log_ok, Some(dados));
                 eventos(Evento::Concluido {
                     item,
+                    saida: destino,
                     marca: marca_ok,
                     resultado: &r,
                 });
@@ -603,6 +611,57 @@ mod testes {
             assert_eq!(data == antiga, mantem, "ManterData={mantem}");
             fs::remove_dir_all(&a.base).ok();
         }
+    }
+
+    #[test]
+    fn saida_com_aviso_ganha_sufixo_conferir_sem_duplicar() {
+        let antiga =
+            std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_600_000_000);
+        let (a, c) = ambiente("conferir", "");
+        let origem = a.pastas.entrada.join("x.pdf");
+        let (limpa, marcada) = (
+            a.pastas.saida.join("x.pdf"),
+            a.pastas.saida.join("x_CONFERIR.pdf"),
+        );
+        let voltar = || {
+            fs::create_dir_all(&a.pastas.entrada).unwrap();
+            fs::write(&origem, b"12").unwrap();
+            let f = fs::File::options().write(true).open(&origem).unwrap();
+            f.set_modified(antiga).unwrap();
+        };
+        let mut com_aviso = |item: &Item, acao: Acao, p: &mut dyn FnMut(usize, usize)| {
+            copiar(item, acao, p)?;
+            Ok(ResultadoArquivo {
+                avisos: vec!["fonte não incorporada".into()],
+                ..Default::default()
+            })
+        };
+
+        voltar();
+        rodar(&a, &c, &mut com_aviso);
+        assert!(marcada.is_file() && !limpa.exists());
+        let data = fs::metadata(&marcada).unwrap().modified().unwrap();
+        assert_eq!(data, antiga, "ManterData vale para a saída renomeada");
+        assert!(
+            fs::read_to_string(a.pastas.csv())
+                .unwrap()
+                .contains("x_CONFERIR.pdf")
+        );
+
+        // saída _CONFERIR conta como existente: ignorado, não refaz
+        voltar();
+        let (t, _) = rodar(&a, &c, &mut com_aviso);
+        assert_eq!((t.ignorados, t.processados), (1, 0));
+        assert_eq!(fileops::saida_existente(&limpa), marcada);
+
+        // RedoOCR sem aviso: fica só a saída limpa; com aviso de novo: só a _CONFERIR
+        let redo = cfg(&a.base, "RedoOCR=True");
+        rodar(&a, &redo, &mut copiar);
+        assert!(limpa.is_file() && !marcada.exists());
+        voltar();
+        rodar(&a, &redo, &mut com_aviso);
+        assert!(marcada.is_file() && !limpa.exists());
+        fs::remove_dir_all(&a.base).unwrap();
     }
 
     #[test]

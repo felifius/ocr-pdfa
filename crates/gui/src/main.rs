@@ -18,6 +18,7 @@ use std::time::{Duration, Instant};
 use eframe::egui;
 use ocr_pdfa_core::config::{Config, Modo};
 use ocr_pdfa_core::execucao::{self, Inicio};
+use ocr_pdfa_core::fileops;
 use ocr_pdfa_core::lote::{self, Evento, Pastas};
 use ocr_pdfa_core::relatorio::Relatorio;
 use ocr_pdfa_core::{bibliotecas, diagnostico, render, scan};
@@ -942,10 +943,14 @@ fn texto_evento(e: &Evento) -> Option<String> {
         }
         Evento::Concluido {
             item,
+            saida,
             marca,
             resultado,
         } => {
             let mut t = format!("   [{marca}] {}\n", item.arquivo.relativo.display());
+            if *saida != item.arquivo.destino {
+                t.push_str(&format!("   gravado como {}\n", saida.display()));
+            }
             for (p, erro) in &resultado.erros_pagina {
                 t.push_str(&format!("   [AVISO] página {p} ficou sem texto: {erro}\n"));
             }
@@ -991,10 +996,13 @@ fn msg_do_evento(e: &Evento) -> Option<Msg> {
             nome: nome(item),
             status: Status::Ignorado,
             detalhes: vec![motivo.rotulo().to_owned()],
-            destino: item.arquivo.destino.clone(),
+            destino: fileops::saida_existente(&item.arquivo.destino),
         },
         Evento::Concluido {
-            item, resultado, ..
+            item,
+            saida,
+            resultado,
+            ..
         } => {
             let mut detalhes: Vec<String> = resultado
                 .erros_pagina
@@ -1012,7 +1020,7 @@ fn msg_do_evento(e: &Evento) -> Option<Msg> {
                 nome: nome(item),
                 status,
                 detalhes,
-                destino: item.arquivo.destino.clone(),
+                destino: saida.to_path_buf(),
             }
         }
         Evento::Falhou { item, erro, .. } => Msg::ArquivoFim {

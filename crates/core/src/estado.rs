@@ -152,13 +152,13 @@ impl Estado {
     }
 
     /// Decide se processa e por quê. Só ignora quando o status é OK **e** a saída
-    /// existe; depois de `max_tentativas` falhas, ignora (0 = sem limite; no Python,
+    /// existe (com ou sem `_CONFERIR`); depois de `max_tentativas` falhas, ignora (0 = sem limite; no Python,
     /// 0 fazia ignorar tudo).
     pub fn decidir(&self, arquivo: &str, saida: &Path, max_tentativas: u32) -> (bool, Motivo) {
         let status = self.status(arquivo);
         let tentativas = self.tentativas(arquivo);
         if status == OK {
-            return if saida.exists() {
+            return if saida.exists() || crate::fileops::caminho_conferir(saida).exists() {
                 (false, Motivo::IgnoradoOk)
             } else {
                 (true, Motivo::ReprocessarSemSaida)
