@@ -296,9 +296,10 @@ pub fn anexar(
         .get_dictionary(pagina)?
         .get(b"Contents")
         .ok()
-        .map(|c| match c {
-            Object::Array(a) => a.clone(),
-            outro => vec![outro.clone()],
+        // /Contents pode ser array direto, referência a um array ou a um stream.
+        .map(|c| match doc.dereference(c) {
+            Ok((_, Object::Array(a))) => a.clone(),
+            _ => vec![c.clone()],
         })
         .unwrap_or_default();
     let abre = doc.add_object(Stream::new(Dictionary::new(), b"q\n".to_vec()));
@@ -484,6 +485,28 @@ mod testes {
             geometria(&doc, page_id).unwrap(),
             geo([0.0, 0.0, 612.0, 792.0], 270)
         );
+    }
+
+    #[test]
+    fn anexar_mantem_conteudo_quando_contents_e_referencia_a_array() {
+        let mut doc = Document::with_version("1.7");
+        let original = doc.add_object(Stream::new(Dictionary::new(), b"0 0 m".to_vec()));
+        let array = doc.add_object(Object::Array(vec![Object::Reference(original)]));
+        let page_id = doc.add_object(Dictionary::from_iter([
+            ("Type", Object::Name(b"Page".to_vec())),
+            (
+                "MediaBox",
+                Object::Array(vec![0.into(), 0.into(), 100.into(), 100.into()]),
+            ),
+            ("Contents", Object::Reference(array)),
+        ]));
+        let fonte = adicionar_fonte(&mut doc).unwrap();
+        anexar(&mut doc, page_id, fonte, &[], 100, 100).unwrap();
+        let contents = doc.get_dictionary(page_id).unwrap().get(b"Contents").unwrap();
+        let itens = contents.as_array().unwrap();
+        // q, stream original, texto: o original não pode virar referência ao array.
+        assert_eq!(itens.len(), 3);
+        assert_eq!(itens[1], Object::Reference(original));
     }
 
     #[test]
