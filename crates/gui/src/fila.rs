@@ -21,6 +21,8 @@ const CINZA_CLARO: Color32 = Color32::from_rgb(0xEE, 0xF0, 0xF3);
 const AZUL_FUNDO: Color32 = Color32::from_rgb(0xE7, 0xEE, 0xFA);
 const TEXTO: Color32 = Color32::from_rgb(0x1C, 0x24, 0x30);
 const MUDO: Color32 = Color32::from_rgb(0x66, 0x70, 0x7D);
+/// Texto apagado sobre o cinza claro (o MUDO ali fica abaixo de 4,5:1).
+const MUDO_FORTE: Color32 = Color32::from_rgb(0x5B, 0x64, 0x71);
 const ALTURA_LINHA: f32 = 46.0;
 
 fn negrito(tamanho: f32) -> FontId {
@@ -79,13 +81,20 @@ fn botao_primario(texto: &str) -> egui::Button<'static> {
 fn botao_leve(texto: &str) -> egui::Button<'static> {
     egui::Button::new(RichText::new(texto).color(TEXTO).size(13.5))
         .fill(Color32::WHITE)
-        .stroke(Stroke::new(1.0, LINHA))
+        .stroke(Stroke::new(1.0, visual::CINZA_BORDA))
         .corner_radius(8)
 }
 
 /// Pílula colorida desenhada direto no pintor.
-fn pilula(p: &egui::Painter, esquerda: egui::Pos2, texto: &str, fundo: Color32, cor: Color32) {
-    let galley = p.layout_no_wrap(texto.to_owned(), negrito(12.5), cor);
+fn pilula(
+    p: &egui::Painter,
+    esquerda: egui::Pos2,
+    texto: &str,
+    fundo: Color32,
+    cor: Color32,
+    max_largura: f32,
+) {
+    let galley = p.layout_job(uma_linha(texto, negrito(12.5), cor, max_largura - 18.0));
     let r = egui::Rect::from_min_size(
         esquerda - vec2(0.0, galley.size().y / 2.0 + 3.0),
         galley.size() + vec2(18.0, 6.0),
@@ -101,6 +110,37 @@ fn barra(p: &egui::Painter, r: egui::Rect, fracao: f32) {
         f.set_width((r.width() * fracao.clamp(0.0, 1.0)).max(r.height()));
         p.rect_filled(f, CornerRadius::same(99), AZUL);
     }
+}
+
+/// Texto numa linha só, cortado com "…" quando passa de `largura`.
+fn uma_linha(texto: &str, fonte: FontId, cor: Color32, largura: f32) -> egui::text::LayoutJob {
+    let mut job = egui::text::LayoutJob::simple_singleline(texto.to_owned(), fonte, cor);
+    job.wrap = egui::text::TextWrapping::truncate_at_width(largura.max(20.0));
+    job
+}
+
+/// O fim do caminho que cabe em `largura` ("…/teste/Entrada"): o começo é o que menos ajuda.
+fn fim_que_cabe(ui: &egui::Ui, texto: &str, fonte: &FontId, largura: f32) -> String {
+    let mede = |t: &str| {
+        ui.fonts_mut(|f| {
+            f.layout_no_wrap(t.to_owned(), fonte.clone(), TEXTO)
+                .size()
+                .x
+        })
+    };
+    if mede(texto) <= largura {
+        return texto.to_owned();
+    }
+    let letras: Vec<char> = texto.chars().collect();
+    for i in 1..letras.len() {
+        let t: String = std::iter::once('…')
+            .chain(letras[i..].iter().copied())
+            .collect();
+        if mede(&t) <= largura {
+            return t;
+        }
+    }
+    "…".into()
 }
 
 /// Abre o PDF no programa padrão.
@@ -269,10 +309,11 @@ impl Painel {
                             ui.vertical(|ui| {
                                 ui.set_width(largura_texto);
                                 ui.spacing_mut().item_spacing.y = 0.0;
-                                ui.label(RichText::new(nome).color(MUDO).size(10.5));
+                                ui.label(RichText::new(nome).color(MUDO_FORTE).size(10.5));
+                                let curto = fim_que_cabe(ui, valor, &normal(13.5), largura_texto);
                                 ui.add(
                                     egui::Label::new(
-                                        RichText::new(valor).color(TEXTO).size(13.5),
+                                        RichText::new(curto).color(TEXTO).size(13.5),
                                     )
                                     .truncate(),
                                 )
@@ -336,9 +377,25 @@ impl Painel {
                         .execucao
                         .as_ref()
                         .is_some_and(|e| e.cancelar.load(Ordering::Relaxed));
+                    // logo depois do Iniciar, um clique duplo cairia aqui
+                    let recente = self
+                        .execucao
+                        .as_ref()
+                        .is_some_and(|e| e.desde.elapsed().as_secs_f32() < 1.0);
                     let t = if cancelando { "Cancelando..." } else { "Cancelar" };
+                    let b = egui::Button::new(
+                        RichText::new(t)
+                            .family(FontFamily::Name(visual::NEGRITO.into()))
+                            .color(visual::VERMELHO)
+                            .size(14.5),
+                    )
+                    .fill(Color32::WHITE)
+                    .stroke(Stroke::new(1.0, visual::VERMELHO))
+                    .corner_radius(8)
+                    .min_size(tam);
                     if ui
-                        .add_enabled(!cancelando, botao_primario(t).min_size(tam))
+                        .add_enabled(!cancelando && !recente, b)
+                        .on_hover_text("As páginas prontas ficam guardadas; o arquivo continua da próxima vez")
                         .clicked()
                         && let Some(e) = &self.execucao
                     {
@@ -350,6 +407,10 @@ impl Painel {
                         self.diagnostico == Some(true),
                         botao_primario("Iniciar").min_size(tam),
                     )
+                    .on_disabled_hover_text(match self.diagnostico {
+                        None => "Aguardando a verificação do ambiente",
+                        _ => "O diagnóstico encontrou problemas: clique em \"Diagnóstico com problemas\" para ver",
+                    })
                     .clicked()
                 {
                     self.iniciar();
@@ -379,53 +440,72 @@ impl Painel {
             .inner_margin(Margin::symmetric(16, 10))
             .show(ui, |ui| {
                 if let Some(r) = &self.resumo {
-                    faixa_resumo(ui, r);
+                    if let Some(f) = faixa_resumo(ui, r) {
+                        self.filtro = f;
+                    }
                     ui.add_space(8.0);
                 }
-                ui.horizontal(|ui| {
-                    for (f, texto) in [
-                        (Filtro::Todos, format!("Todos {todos}")),
-                        (Filtro::Fila, format!("Na fila {}", c.na_fila)),
-                        (Filtro::Andamento, format!("Em andamento {andamento}")),
-                        (Filtro::Conferir, format!("⚠ Conferir {}", c.ressalvas)),
-                        (Filtro::Erro, format!("✖ Erro {}", c.erros)),
-                        (Filtro::Ignorados, format!("Ignorados {}", c.ignorados)),
-                    ] {
-                        if f == Filtro::Ignorados && c.ignorados == 0 && self.filtro != f {
-                            continue;
-                        }
-                        let ativo = self.filtro == f;
-                        let t =
-                            RichText::new(texto)
-                                .size(13.0)
-                                .color(if ativo { AZUL } else { TEXTO });
-                        let b = egui::Button::new(if ativo { t.font(negrito(13.0)) } else { t })
-                            .fill(if ativo { AZUL_FUNDO } else { Color32::WHITE })
-                            .stroke(Stroke::new(1.0, if ativo { AZUL } else { LINHA }))
-                            .corner_radius(99);
-                        if ui.add(b).clicked() {
-                            self.filtro = f;
-                        }
-                    }
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        ui.add(
-                            egui::TextEdit::singleline(&mut self.busca)
-                                .hint_text("Buscar arquivo...")
-                                .desired_width(150.0),
-                        );
-                        let t = if self.lendo_fila {
-                            "lendo..."
-                        } else {
-                            "↻ Atualizar"
-                        };
-                        if ui
-                            .add_enabled(self.execucao.is_none() && !self.lendo_fila, botao_leve(t))
-                            .on_hover_text("Ler de novo os PDFs da pasta Entrada")
-                            .clicked()
-                        {
-                            self.carregar_fila();
-                        }
+                ui.horizontal_top(|ui| {
+                    // os filtros quebram linha na janela estreita; busca e Atualizar ficam à direita
+                    ui.allocate_ui(vec2((ui.available_width() - 270.0).max(200.0), 0.0), |ui| {
+                        ui.horizontal_wrapped(|ui| {
+                            for (f, texto) in [
+                                (Filtro::Todos, format!("Todos {todos}")),
+                                (Filtro::Fila, format!("Na fila {}", c.na_fila)),
+                                (Filtro::Andamento, format!("Em andamento {andamento}")),
+                                (Filtro::Conferir, format!("⚠ Conferir {}", c.ressalvas)),
+                                (Filtro::Erro, format!("✖ Erro {}", c.erros)),
+                                (Filtro::Ignorados, format!("Ignorados {}", c.ignorados)),
+                            ] {
+                                if f == Filtro::Ignorados && c.ignorados == 0 && self.filtro != f {
+                                    continue;
+                                }
+                                let ativo = self.filtro == f;
+                                let t = RichText::new(texto).size(13.0).color(if ativo {
+                                    AZUL
+                                } else {
+                                    TEXTO
+                                });
+                                let b = egui::Button::new(if ativo {
+                                    t.font(negrito(13.0))
+                                } else {
+                                    t
+                                })
+                                .fill(if ativo { AZUL_FUNDO } else { Color32::WHITE })
+                                .stroke(Stroke::new(1.0, if ativo { AZUL } else { LINHA }))
+                                .corner_radius(99);
+                                if ui.add(b).clicked() {
+                                    self.filtro = f;
+                                }
+                            }
+                        });
                     });
+                    ui.allocate_ui_with_layout(
+                        vec2(ui.available_width(), 26.0),
+                        Layout::right_to_left(Align::Center),
+                        |ui| {
+                            ui.add(
+                                egui::TextEdit::singleline(&mut self.busca)
+                                    .hint_text("Buscar arquivo...")
+                                    .desired_width(150.0),
+                            );
+                            let t = if self.lendo_fila {
+                                "lendo..."
+                            } else {
+                                "↻ Atualizar"
+                            };
+                            if ui
+                                .add_enabled(
+                                    self.execucao.is_none() && !self.lendo_fila,
+                                    botao_leve(t),
+                                )
+                                .on_hover_text("Ler de novo os PDFs da pasta Entrada")
+                                .clicked()
+                            {
+                                self.carregar_fila();
+                            }
+                        },
+                    );
                 });
             });
 
@@ -605,9 +685,20 @@ impl Painel {
                 }
             });
         }
-        let destino = l.destino.clone();
-        let existe = destino.is_file() && l.status != Status::NaFila;
-        caixa(ui, "ARQUIVO DE SAÍDA", Color32::WHITE, MUDO, |ui| {
+        // com erro não há saída: o que interessa é o original, que ficou na Entrada
+        let erro = l.status == Status::Erro;
+        let destino = if erro {
+            Path::new(&self.entrada).join(&l.nome)
+        } else {
+            l.destino.clone()
+        };
+        let existe = destino.is_file() && (erro || l.status != Status::NaFila);
+        let titulo = if erro {
+            "ARQUIVO ORIGINAL"
+        } else {
+            "ARQUIVO DE SAÍDA"
+        };
+        caixa(ui, titulo, Color32::WHITE, MUDO, |ui| {
             ui.add(
                 egui::Label::new(
                     RichText::new(destino.display().to_string())
@@ -616,7 +707,7 @@ impl Painel {
                 )
                 .wrap(),
             );
-            if existe && !matches!(l.status, Status::Ignorado | Status::NaFila) {
+            if existe && !erro && !matches!(l.status, Status::Ignorado | Status::NaFila) {
                 ui.label(
                     RichText::new("metadados e data do original mantidos")
                         .color(MUDO)
@@ -626,7 +717,8 @@ impl Painel {
         });
         ui.add_space(4.0);
         ui.horizontal_wrapped(|ui| {
-            if ui.add_enabled(existe, botao_leve("Abrir PDF")).clicked()
+            if !erro
+                && ui.add_enabled(existe, botao_leve("Abrir PDF")).clicked()
                 && let Err(e) = abrir_arquivo(&destino)
             {
                 self.aviso = Some(("Erro".into(), format!("Não foi possível abrir:\n{e}")));
@@ -665,8 +757,9 @@ impl Painel {
                         "analisando...".into()
                     } else if c.na_fila > 0 {
                         format!(
-                            "{} arquivo(s) na fila · {} páginas",
-                            c.na_fila, c.paginas_na_fila
+                            "{} na fila · {}",
+                            plural(c.na_fila, "arquivo", "arquivos"),
+                            plural(c.paginas_na_fila, "página", "páginas")
                         )
                     } else {
                         "parado".into()
@@ -686,7 +779,7 @@ impl Painel {
                                 p.total,
                             );
                             if p.feitas > 0 {
-                                partes.push(format!("{vel:.1} pág./min"));
+                                partes.push(format!("{vel:.0} pág./min"));
                             }
                             if let Some(r) = resto.filter(|_| rodando) {
                                 partes.push(format!("faltam ~{}", lote::formatar_tempo(r)));
@@ -740,6 +833,7 @@ fn cabecalho_pasta(
     );
     p.hline(r.x_range(), r.bottom() - 0.5, Stroke::new(1.0, LINHA));
     let seta = if recolhida { "▶" } else { "▼" };
+    let nome_leitor = if nome.is_empty() { "Entrada" } else { nome };
     let titulo = if nome.is_empty() {
         "Entrada".to_owned()
     } else {
@@ -777,16 +871,40 @@ fn cabecalho_pasta(
         egui::pos2(x + 38.0 + largura_titulo, r.center().y),
         Align2::LEFT_CENTER,
         format!(
-            "{arquivos} arquivo{} · {paginas} páginas",
-            if arquivos == 1 { "" } else { "s" }
+            "{} · {}",
+            plural(arquivos, "arquivo", "arquivos"),
+            plural(paginas, "página", "páginas")
         ),
         normal(12.5),
         MUDO,
     );
+    if resp.has_focus() {
+        p.rect_stroke(
+            r.shrink(1.0),
+            0.0,
+            Stroke::new(2.0, AZUL),
+            egui::StrokeKind::Inside,
+        );
+    }
+    resp.widget_info(|| {
+        egui::WidgetInfo::labeled(
+            egui::Role::Button,
+            true,
+            format!(
+                "Pasta {nome_leitor}, {arquivos} arquivos, {}",
+                if recolhida { "recolhida" } else { "aberta" }
+            ),
+        )
+    });
     if resp.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
     resp
+}
+
+/// "1 página", "2 páginas".
+fn plural(n: usize, um: &str, varios: &str) -> String {
+    format!("{n} {}", if n == 1 { um } else { varios })
 }
 
 /// Posição (x) de cada coluna da fila, proporcional à largura.
@@ -831,19 +949,12 @@ fn linha(ui: &mut egui::Ui, l: &LinhaArquivo, c: &Colunas, selecionada: bool) ->
         r.min + vec2(c.nome, 0.0),
         egui::pos2(r.left() + c.paginas - 12.0, r.bottom()),
     );
-    let pn = p.with_clip_rect(col_nome);
-    pn.text(
-        col_nome.min + vec2(0.0, 7.0),
-        Align2::LEFT_TOP,
-        nome,
-        negrito(13.5),
-        TEXTO,
-    );
-    pn.text(
+    let g = p.layout_job(uma_linha(nome, negrito(13.5), TEXTO, col_nome.width()));
+    let cortado = g.elided;
+    p.galley(col_nome.min + vec2(0.0, 7.0), g, TEXTO);
+    p.galley(
         col_nome.min + vec2(0.0, 26.0),
-        Align2::LEFT_TOP,
-        pasta,
-        normal(11.5),
+        p.layout_job(uma_linha(pasta, normal(11.5), MUDO, col_nome.width())),
         MUDO,
     );
     let meio = r.center().y;
@@ -876,13 +987,8 @@ fn linha(ui: &mut egui::Ui, l: &LinhaArquivo, c: &Colunas, selecionada: bool) ->
     if l.status == Status::Erro
         && let Some(d) = l.detalhes.first()
     {
-        // o motivo curto na própria pílula, do tamanho que cabe na coluna
-        let cabe = (((r.width() - c.situacao - 40.0) / 7.5) as usize).clamp(8, 40);
-        let curto: String = d.chars().take(cabe).collect();
-        texto = format!(
-            "✖ {curto}{}",
-            if d.chars().count() > cabe { "…" } else { "" }
-        );
+        // o motivo curto na própria pílula; o corte (…) é medido na largura que sobra
+        texto = format!("✖ {d}");
     }
     pilula(
         &p,
@@ -890,7 +996,29 @@ fn linha(ui: &mut egui::Ui, l: &LinhaArquivo, c: &Colunas, selecionada: bool) ->
         &texto,
         fundo,
         cor,
+        r.width() - c.situacao - 12.0,
     );
+    if resp.has_focus() {
+        p.rect_stroke(
+            r.shrink(1.0),
+            0.0,
+            Stroke::new(2.0, AZUL),
+            egui::StrokeKind::Inside,
+        );
+    }
+    resp.widget_info(|| {
+        egui::WidgetInfo::selected(
+            egui::Role::Button,
+            true,
+            selecionada,
+            format!("{nome}, {}", texto_status(l)),
+        )
+    });
+    let resp = if cortado {
+        resp.on_hover_text(nome)
+    } else {
+        resp
+    };
     if resp.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
@@ -923,19 +1051,20 @@ fn caixa(
 
 /// Faixa colorida com o resultado do lote: verde (tudo certo), âmbar (conferir)
 /// ou vermelha (erros).
-fn faixa_resumo(ui: &mut egui::Ui, r: &ResumoFinal) {
+fn faixa_resumo(ui: &mut egui::Ui, r: &ResumoFinal) -> Option<Filtro> {
     let c: Contagem = r.contagem;
+    let mut escolhido = None;
     let (fundo, cor, conselho) = if r.erro_fatal.is_some() || c.erros > 0 {
         (
             visual::FUNDO_VERMELHO,
             visual::VERMELHO,
-            "Há arquivos com erro: eles ficaram na Entrada. Clique na linha para ver o motivo.",
+            "Há arquivos com erro: eles ficaram na Entrada.",
         )
     } else if c.ressalvas > 0 {
         (
             visual::FUNDO_AMBAR,
             visual::AMBAR,
-            "Os arquivos foram gravados, mas alguns pedem conferência. Clique na linha para ver.",
+            "Os arquivos foram gravados, mas alguns pedem conferência.",
         )
     } else {
         (
@@ -971,7 +1100,37 @@ fn faixa_resumo(ui: &mut egui::Ui, r: &ResumoFinal) {
                 ),
                 None => ui.label(RichText::new(conselho).color(TEXTO)),
             };
+            // atalhos para os filtros: com milhares de arquivos a linha pode estar longe
+            ui.horizontal(|ui| {
+                if c.erros > 0
+                    && ui
+                        .link(
+                            RichText::new(format!(
+                                "Ver {} com erro",
+                                plural(c.erros, "arquivo", "arquivos")
+                            ))
+                            .color(visual::VERMELHO),
+                        )
+                        .clicked()
+                {
+                    escolhido = Some(Filtro::Erro);
+                }
+                if c.ressalvas > 0
+                    && ui
+                        .link(
+                            RichText::new(format!(
+                                "Ver {} para conferir",
+                                plural(c.ressalvas, "arquivo", "arquivos")
+                            ))
+                            .color(visual::AMBAR),
+                        )
+                        .clicked()
+                {
+                    escolhido = Some(Filtro::Conferir);
+                }
+            });
         });
+    escolhido
 }
 
 /// Símbolo GRM (folhas, em vermelho), na geometria de assets/logo-grm.png

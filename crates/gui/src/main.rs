@@ -262,6 +262,8 @@ struct ResumoFinal {
 
 struct Execucao {
     cancelar: Arc<AtomicBool>,
+    /// Quando começou: o Cancelar ignora cliques no 1º segundo (clique duplo no Iniciar).
+    desde: Instant,
 }
 
 struct Painel {
@@ -598,6 +600,7 @@ impl Painel {
         let cancelar = Arc::new(AtomicBool::new(false));
         self.execucao = Some(Execucao {
             cancelar: cancelar.clone(),
+            desde: Instant::now(),
         });
         self.progresso = Progresso::default();
         // a fila lida da Entrada fica; resultados de uma execução anterior saem
