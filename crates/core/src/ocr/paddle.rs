@@ -56,10 +56,6 @@ static AMBIENTE: OnceLock<std::result::Result<Environment, String>> = OnceLock::
 
 /// Carrega o ONNX Runtime da `pasta` (uma vez por processo; chamadas seguintes
 /// devolvem o mesmo resultado).
-pub fn iniciar(pasta: &Path) -> Result<()> {
-    ambiente(pasta).map(|_| ())
-}
-
 fn ambiente(pasta: &Path) -> Result<&'static Environment> {
     AMBIENTE
         .get_or_init(|| {
