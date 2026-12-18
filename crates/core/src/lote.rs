@@ -27,7 +27,6 @@ pub struct Pastas {
     pub backup: PathBuf,
     pub logs: PathBuf,
     pub relatorios: PathBuf,
-    pub temp: PathBuf,
 }
 
 impl Pastas {
@@ -39,13 +38,12 @@ impl Pastas {
             backup: cfg.backup.clone(),
             logs: base.join("Logs"),
             relatorios: base.join("Relatorios"),
-            temp: base.join("Temp"),
         }
     }
 
-    /// Cria Logs, Relatorios, Temp e Backup (o `paths.py` fazia isso ao importar).
+    /// Cria Logs, Relatorios e Backup (o `paths.py` fazia isso ao importar).
     pub fn criar(&self) -> Result<()> {
-        for p in [&self.logs, &self.relatorios, &self.temp, &self.backup] {
+        for p in [&self.logs, &self.relatorios, &self.backup] {
             std::fs::create_dir_all(p)?;
         }
         Ok(())
@@ -56,9 +54,6 @@ impl Pastas {
     }
     pub fn log(&self) -> PathBuf {
         self.logs.join("processamento.log")
-    }
-    pub fn erro_log(&self) -> PathBuf {
-        self.logs.join("erro_execucao.log")
     }
     pub fn csv(&self) -> PathBuf {
         self.relatorios.join("relatorio.csv")

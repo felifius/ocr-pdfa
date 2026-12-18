@@ -226,7 +226,6 @@ fn valor(
 }
 
 /// O fluxo do `processar.py`. Devolve `false` se algum arquivo deu erro.
-/// O fluxo do `processar.py`. Devolve `false` se algum arquivo deu erro.
 fn processar_lote(base: &Path, pasta_exe: &Path, jobs: Option<u32>) -> Result<bool> {
     let pdfium = render::carregar_pdfium(pasta_exe)?;
     let inicio = Cell::new(Instant::now());
