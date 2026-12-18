@@ -16,13 +16,9 @@ case "$nome" in
     decidir deny "Cargo.lock é gerado pelo cargo; mude o Cargo.toml e rode cargo." ;;
   */assets/*.icc|*/assets/*.ttf|*.traineddata|*.onnx)
     decidir deny "Arquivo binário fixado (perfil ICC, fonte ou modelo); trocar só por pedido explícito." ;;
+  # Só o Cargo.toml da raiz tem [workspace.package]: qualquer edição nele pode mudar a versão.
+  *Cargo.toml)
+    grep -qs '^\[workspace.package\]' "$nome" &&
+      decidir ask "Mudar a versão do workspace publica um release novo no GitHub ao entrar na main." ;;
 esac
-
-# Só o Cargo.toml da raiz tem a linha 'version = "X.Y.Z"' do workspace.
-raiz=${CLAUDE_PROJECT_DIR//\\//}
-if [ "$nome" = "$raiz/Cargo.toml" ] || [ "$nome" = "Cargo.toml" ]; then
-  if printf '%s' "$entrada" | grep -qE '(\\n|")version = \\"[0-9]'; then
-    decidir ask "Mudar a versão do workspace publica um release novo no GitHub ao entrar na main."
-  fi
-fi
 exit 0

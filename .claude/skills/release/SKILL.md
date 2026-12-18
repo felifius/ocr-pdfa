@@ -16,12 +16,12 @@ Ou seja: **subir a versão e chegar na main = release público e assinado.**
    Calcule a nova a partir de `$ARGUMENTS` (padrão: patch). Mostre "atual → nova" ao Felipe.
 3. Edite só essa linha. O hook pede confirmação: é esperado.
 4. Rode `cargo check --workspace` para o `Cargo.lock` acompanhar a versão.
-5. Escreva as notas do release a partir de `git log v<atual>..HEAD --oneline`, em português,
-   agrupadas em "Novidades", "Correções" e "Por dentro". Coloque-as na mensagem do commit.
+5. Rode `git fetch --tags origin` (cópia nova vem sem tags) e escreva as notas do release a
+   partir de `git log v<atual>..HEAD --oneline`, em português, agrupadas em "Novidades", "Correções" e "Por dentro". Coloque-as na mensagem do commit.
 6. Commit `vX.Y.Z: <resumo>`. Push na main só com o OK do Felipe nesta conversa; se a sessão
    não pode empurrar na main, abra um PR e diga que o release sai quando ele fizer o merge.
-7. Acompanhe o run: `gh api repos/felifius/ocr-pdfa/actions/runs?branch=main&per_page=1`.
-   Leva ~12 min com cache. Ao terminar, confira `gh api repos/felifius/ocr-pdfa/releases/tags/vX.Y.Z`
+7. Acompanhe o run: `gh api "repos/felifius/ocr-pdfa/actions/runs?head_sha=$(git rev-parse HEAD)"` (o run
+   deste commit; pode levar alguns segundos para aparecer). Leva ~12 min com cache. Ao terminar, confira `gh api repos/felifius/ocr-pdfa/releases/tags/vX.Y.Z`
    e devolva o link do release. Se falhar, mostre o passo que falhou e o fim do log.
 
 Nunca crie tag à mão nem mexa nos secrets `SIGN_PFX` / `SIGN_PFX_PASSWORD`.
