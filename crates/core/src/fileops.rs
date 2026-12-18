@@ -60,7 +60,42 @@ fn agora_unix() -> u64 {
 }
 
 /// `pasta/nome.pdf` → `pasta/nome_<sufixo>.pdf` (como `os.path.splitext`).
-fn com_sufixo(p: &Path, sufixo: u64) -> PathBuf {
+/// `Saida/x.pdf` → `Saida/x_CONFERIR.pdf`: nome da saída que terminou com aviso.
+pub fn caminho_conferir(destino: &Path) -> PathBuf {
+    com_sufixo(destino, "CONFERIR")
+}
+
+/// A saída que existe no disco: a com `_CONFERIR` quando só ela existe.
+pub fn saida_existente(destino: &Path) -> PathBuf {
+    let conferir = caminho_conferir(destino);
+    if !destino.exists() && conferir.exists() {
+        conferir
+    } else {
+        destino.to_path_buf()
+    }
+}
+
+/// Dá o nome final à saída recém-gravada em `destino`: com aviso vira
+/// `_CONFERIR`; sem aviso apaga um `_CONFERIR` antigo (RedoOCR), para não ficarem
+/// duas saídas do mesmo arquivo. Devolve o caminho final.
+pub fn nomear_saida(destino: &Path, conferir: bool) -> Result<PathBuf> {
+    let marcado = caminho_conferir(destino);
+    if conferir {
+        let _ = fs::remove_file(&marcado); // no Windows o rename não sobrescreve sempre
+        fs::rename(destino, &marcado)
+            .with_context(|| format!("renomeando para {}", marcado.display()))?;
+        Ok(marcado)
+    } else {
+        match fs::remove_file(&marcado) {
+            Err(e) if e.kind() != io::ErrorKind::NotFound => {
+                Err(e).with_context(|| format!("apagando {}", marcado.display()))
+            }
+            _ => Ok(destino.to_path_buf()),
+        }
+    }
+}
+
+fn com_sufixo(p: &Path, sufixo: impl std::fmt::Display) -> PathBuf {
     let stem = p.file_stem().unwrap_or_default().to_string_lossy();
     let nome = match p.extension() {
         Some(ext) => format!("{stem}_{sufixo}.{}", ext.to_string_lossy()),

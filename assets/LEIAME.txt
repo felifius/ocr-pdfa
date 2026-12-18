@@ -17,6 +17,7 @@ COMO USAR
    direita e abrir o PDF pronto. O modo (Leve, Normal, Máximo) fica no topo.
 4. Os PDFs prontos ficam em Saida, com a mesma estrutura de pastas. Os originais vão
    para Backup. O relatório fica em Relatorios.
+   O PDF que termina em "⚠ Conferir" ganha _CONFERIR no nome (ex.: nome_CONFERIR.pdf).
    O PDF pronto mantém a data de modificação do original (ManterData no config).
    No PDF/A, o programa corrige sozinho o que é só metadado (campos próprios do
    XMP, links sem a opção de impressão, perfil de cor) e avisa em "Conferir" o que

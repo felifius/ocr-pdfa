@@ -307,11 +307,15 @@ fn processar_lote(base: &Path, pasta_exe: &Path, jobs: Option<u32>) -> Result<bo
         }
         Evento::Concluido {
             item,
+            saida,
             marca,
             resultado,
         } => {
             limpar_linha();
             println!("   [{marca}] {}", item.arquivo.relativo.display());
+            if *saida != item.arquivo.destino {
+                println!("   gravado como {}", saida.display());
+            }
             for (p, erro) in &resultado.erros_pagina {
                 println!("   [AVISO] página {p} ficou sem texto: {erro}");
             }
