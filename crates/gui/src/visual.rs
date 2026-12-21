@@ -11,9 +11,10 @@ pub const AZUL: Color32 = Color32::from_rgb(0x1B, 0x4F, 0x9C);
 pub const AZUL_CLARO: Color32 = Color32::from_rgb(0xA9, 0xC4, 0xEB);
 pub const CINZA_BOTAO: Color32 = Color32::from_rgb(0xEC, 0xEC, 0xEC);
 pub const VERMELHO: Color32 = Color32::from_rgb(0xB0, 0x1E, 0x1E);
-pub const CINZA_BORDA: Color32 = Color32::from_rgb(0xB5, 0xB5, 0xB5);
+// borda de controles: 3,1:1 sobre branco (WCAG 1.4.11 pede 3:1)
+pub const CINZA_BORDA: Color32 = Color32::from_rgb(0x8C, 0x93, 0x9E);
 pub const VERDE: Color32 = Color32::from_rgb(0x1E, 0x7B, 0x34);
-pub const AMBAR: Color32 = Color32::from_rgb(0xA8, 0x62, 0x00);
+pub const AMBAR: Color32 = Color32::from_rgb(0x92, 0x55, 0x00);
 pub const FUNDO_VERDE: Color32 = Color32::from_rgb(0xE6, 0xF4, 0xEA);
 pub const FUNDO_AMBAR: Color32 = Color32::from_rgb(0xFD, 0xF1, 0xDC);
 pub const FUNDO_VERMELHO: Color32 = Color32::from_rgb(0xFB, 0xE4, 0xE4);
