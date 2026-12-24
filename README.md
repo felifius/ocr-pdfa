@@ -67,9 +67,11 @@ crates/core/            lib ocr_pdfa_core
 docs/benchmark.md       medições (Fase 4: paralelismo; Fase 6: Paddle × Tesseract)
 crates/cli/             bin ocr-pdfa-cli
 crates/gui/             bin ocr-pdfa-manager (egui; DirectX 12 via wgpu no Windows)
-  src/main.rs           janela principal: diagnóstico, log, progresso, botões
+  src/main.rs           janela principal: estado, diagnóstico, processamento, eventos do lote
+  src/recado.rs         coluna do recado (frase e botão principal) e problemas por motivo
+  src/fila.rs           comandos, abas, lista de arquivos por pasta, detalhes e log
   src/configuracoes.rs  janela Configurações (grava só as chaves editadas)
-  src/visual.rs         identidade visual do painel do Python (azul #1B4F9C, Segoe UI)
+  src/visual.rs         cores (o que cada uma quer dizer) e fontes (Segoe UI)
 ```
 
 O crate se chama `ocr_pdfa_core` (não `core`) para não colidir com o `core` da
