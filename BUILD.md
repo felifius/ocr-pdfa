@@ -154,8 +154,9 @@ cargo test -p ocr_pdfa_core
 
 `target\release\ocr-pdfa-manager.exe` é o programa para o usuário final: abre sem console,
 roda o diagnóstico do ambiente ao abrir (config, pdfium, modelos, escrita nas pastas, espaço em
-disco, RAM, núcleos) e tem os botões Configurações, Abrir pasta Saída, Abrir Relatórios,
-Iniciar/Cancelar e Exportar Excel. Usa o mesmo `Config\config.ini`, `Logs` e `Relatorios` do cli,
+disco, RAM, núcleos). À esquerda uma frase diz o que vai ser feito, com a pasta, a qualidade e o
+tipo de saída clicáveis dentro dela, e fica o botão Iniciar/Cancelar; à direita ficam o andamento,
+os problemas agrupados por motivo com o que fazer, e a lista de arquivos. Usa o mesmo `Config\config.ini`, `Logs` e `Relatorios` do cli,
 na pasta do exe (`--pasta C:\outra\pasta` troca a pasta, para testes).
 
 Fechar a janela durante o processamento cancela: o arquivo em andamento não é gravado e fica

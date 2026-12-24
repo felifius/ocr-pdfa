@@ -1,5 +1,6 @@
-//! Identidade visual do painel do Python: fundo branco, rótulos azuis #1B4F9C em
-//! negrito, botões cinza #ECECEC, fonte Segoe UI (do próprio Windows).
+//! Identidade visual, uma cor para cada coisa: vermelho do logo na coluna do recado e
+//! no botão principal; azul = página lida (barras); vermelho no conteúdo = erro; âmbar =
+//! conferir; verde = pronto; grafite = escolhido. Fonte Segoe UI (do próprio Windows).
 
 use std::sync::Arc;
 
@@ -7,9 +8,16 @@ use eframe::egui::{
     self, Color32, FontData, FontDefinitions, FontFamily, FontId, RichText, TextStyle,
 };
 
+/// Vermelho do logo GRM.
+pub const COR: Color32 = Color32::from_rgb(0xB2, 0x27, 0x39);
+pub const COR_ESCURA: Color32 = Color32::from_rgb(0x8F, 0x1C, 0x2C);
+pub const COR_CLARA: Color32 = Color32::from_rgb(0xF2, 0xBC, 0xC3);
+pub const TEXTO: Color32 = Color32::from_rgb(0x1C, 0x24, 0x30);
+pub const MUDO: Color32 = Color32::from_rgb(0x5B, 0x64, 0x71);
+pub const LINHA: Color32 = Color32::from_rgb(0xDF, 0xE3, 0xE9);
+pub const CINZA_CLARO: Color32 = Color32::from_rgb(0xDF, 0xE3, 0xE9);
+pub const SELECAO: Color32 = Color32::from_rgb(0xEB, 0xED, 0xF1);
 pub const AZUL: Color32 = Color32::from_rgb(0x1B, 0x4F, 0x9C);
-pub const AZUL_CLARO: Color32 = Color32::from_rgb(0xA9, 0xC4, 0xEB);
-pub const CINZA_BOTAO: Color32 = Color32::from_rgb(0xEC, 0xEC, 0xEC);
 pub const VERMELHO: Color32 = Color32::from_rgb(0xB0, 0x1E, 0x1E);
 // borda de controles: 3,1:1 sobre branco (WCAG 1.4.11 pede 3:1)
 pub const CINZA_BORDA: Color32 = Color32::from_rgb(0x8C, 0x93, 0x9E);
@@ -100,29 +108,33 @@ pub fn aplicar(ctx: &egui::Context) {
             &mut v.widgets.hovered,
             &mut v.widgets.active,
         ] {
-            w.weak_bg_fill = CINZA_BOTAO;
+            w.weak_bg_fill = Color32::WHITE;
             w.bg_stroke = egui::Stroke::new(1.0, CINZA_BORDA);
         }
-        v.widgets.hovered.weak_bg_fill = Color32::from_rgb(0xDD, 0xE6, 0xF3);
-        v.widgets.hovered.bg_stroke = egui::Stroke::new(1.0, AZUL);
+        v.widgets.hovered.weak_bg_fill = SELECAO;
+        v.widgets.hovered.bg_stroke = egui::Stroke::new(1.0, TEXTO);
         v.widgets.noninteractive.bg_stroke = egui::Stroke::new(1.0, CINZA_BORDA);
-        v.selection.bg_fill = AZUL_CLARO;
+        v.selection.bg_fill = Color32::from_rgb(0xD0, 0xD5, 0xDD);
     });
 }
 
-/// Rótulo azul em negrito (o `FONTE_LABEL` do Python).
+/// Rótulo em negrito.
 pub fn rotulo(texto: &str) -> RichText {
     RichText::new(texto)
         .family(FontFamily::Name(NEGRITO.into()))
-        .color(AZUL)
+        .color(TEXTO)
         .size(13.5)
 }
 
 pub fn botao(texto: &str) -> egui::Button<'static> {
-    egui::Button::new(rotulo(texto)).fill(CINZA_BOTAO)
+    egui::Button::new(RichText::new(texto).color(TEXTO).size(13.5))
+        .corner_radius(5)
+        .min_size(egui::vec2(0.0, 28.0))
 }
 
-/// O botão "Iniciar Processamento" (`FONTE_BOTAO`, maior).
-pub fn botao_grande(texto: &str) -> egui::Button<'static> {
-    egui::Button::new(rotulo(texto).size(15.5)).fill(CINZA_BOTAO)
+/// O botão principal de uma janela ("Salvar", "OK").
+pub fn botao_cheio(texto: &str) -> egui::Button<'static> {
+    egui::Button::new(rotulo(texto).color(Color32::WHITE))
+        .fill(COR)
+        .corner_radius(5)
 }

@@ -7,6 +7,7 @@
 
 mod configuracoes;
 mod fila;
+mod recado;
 mod visual;
 
 use std::collections::{HashMap, VecDeque};
@@ -110,7 +111,8 @@ fn pasta_do_programa() -> PathBuf {
 /// Mensagens das threads de trabalho para a tela.
 enum Msg {
     Log(String),
-    Diagnostico(bool),
+    /// Pronto ou não, e os erros encontrados ("Pasta Saída: sem permissão...").
+    Diagnostico(bool, Vec<String>),
     Inicio {
         paginas: usize,
     },
@@ -229,15 +231,28 @@ struct CacheFila {
     chave: Option<(u64, Filtro, String)>,
     visiveis: Vec<Item>,
     contagem: Contagem,
-    andamento: usize,
+    /// Arquivos em processamento agora.
+    lendo: Vec<usize>,
+    grupos: Vec<recado::Grupo>,
 }
 
-/// Filtro da fila (os "chips" acima da tabela).
+/// Abas do lado direito. Sem escolha da pessoa, a tela mostra a que importa no momento.
+#[derive(PartialEq, Eq, Clone, Copy, Debug, Hash)]
+enum Aba {
+    /// Só durante o processamento.
+    Agora,
+    /// Só quando há erro ou aviso.
+    Resolver,
+    Todos,
+}
+
+/// Filtro da lista "Todos os arquivos".
 #[derive(PartialEq, Eq, Clone, Copy, Debug)]
 enum Filtro {
     Todos,
     Fila,
     Andamento,
+    Prontos,
     Conferir,
     Erro,
     Ignorados,
@@ -253,11 +268,10 @@ struct Contagem {
     ignorados: usize,
 }
 
-/// O que aparece na faixa de resumo no fim do lote.
+/// O que a frase precisa saber no fim do lote.
 struct ResumoFinal {
-    titulo: String,
+    cancelado: bool,
     tempo: String,
-    contagem: Contagem,
     erro_fatal: Option<String>,
 }
 
@@ -278,6 +292,9 @@ struct Painel {
     /// Log da tela em linhas (a última pode estar incompleta).
     log: VecDeque<String>,
     diagnostico: Option<bool>,
+    diag_erros: Vec<String>,
+    /// O que o Iniciar vai fazer (OCR, só PDF/A ou remover PDF/A), do config.ini.
+    acao: lote::Acao,
     execucao: Option<Execucao>,
     progresso: Progresso,
     arquivos: Vec<LinhaArquivo>,
@@ -295,6 +312,13 @@ struct Painel {
     ultimo_fim: Option<usize>,
     resumo: Option<ResumoFinal>,
     mostrar_log: bool,
+    aba: Option<Aba>,
+    /// Últimos que terminaram, do mais novo para o mais antigo (aba "Agora").
+    recentes: VecDeque<usize>,
+    /// Quantas linhas mostrar em cada motivo da aba "Para resolver".
+    abertos: HashMap<usize, usize>,
+    /// Rolar a lista até este arquivo no próximo quadro.
+    rolar_ate: Option<usize>,
     filtro: Filtro,
     busca: String,
     selecionado: Option<usize>,
@@ -337,6 +361,8 @@ impl Painel {
             saida: String::new(),
             log: VecDeque::from([String::new()]),
             diagnostico: None,
+            diag_erros: Vec::new(),
+            acao: lote::Acao::Ocr,
             execucao: None,
             progresso: Progresso::default(),
             arquivos: Vec::new(),
@@ -349,6 +375,10 @@ impl Painel {
             ultimo_fim: None,
             resumo: None,
             mostrar_log: false,
+            aba: None,
+            recentes: VecDeque::new(),
+            abertos: HashMap::new(),
+            rolar_ate: None,
             filtro: Filtro::Todos,
             busca: String::new(),
             selecionado: None,
@@ -381,6 +411,7 @@ impl Painel {
                 self.saida = c.saida.display().to_string();
                 self.modo = c.modo;
                 self.saida_pdfa = c.pdfa;
+                self.acao = lote::Acao::do_config(&c);
             }
             Err(e) => {
                 self.entrada = "(não configurado)".into();
@@ -489,6 +520,9 @@ impl Painel {
             .collect();
         self.ordem_suja = true;
         self.ultimo_fim = None;
+        self.recentes.clear();
+        self.abertos.clear();
+        self.aba = None;
         self.mudou();
     }
 
@@ -522,8 +556,8 @@ impl Painel {
         }
         let a = &self.arquivos;
         let mut c = Contagem::default();
-        let mut andamento = 0;
-        for l in a {
+        let mut lendo = Vec::new();
+        for (i, l) in a.iter().enumerate() {
             match l.status {
                 Status::Ok => c.ok += 1,
                 Status::Ressalva => c.ressalvas += 1,
@@ -533,7 +567,7 @@ impl Painel {
                     c.na_fila += 1;
                     c.paginas_na_fila += l.paginas;
                 }
-                Status::Processando => andamento += 1,
+                Status::Processando => lendo.push(i),
             }
         }
         let busca = &chave.2;
@@ -572,7 +606,8 @@ impl Painel {
             chave: Some(chave),
             visiveis,
             contagem: c,
-            andamento,
+            lendo,
+            grupos: recado::agrupar(a, &self.ordem),
         };
     }
 
@@ -589,7 +624,16 @@ impl Painel {
                 "\nDiagnóstico encontrou problemas. Revise as configurações antes de iniciar.\n"
             });
             let _ = tx.send(Msg::Log(texto));
-            let _ = tx.send(Msg::Diagnostico(pronto));
+            let erros = linhas
+                .iter()
+                .filter(|l| l.nivel == diagnostico::Nivel::Erro)
+                // só a primeira linha: o erro inteiro de uma DLL está no log
+                .map(|l| {
+                    let motivo = l.detalhe.lines().next().unwrap_or_default();
+                    format!("{}: {}", l.nome, motivo.trim_end_matches([':', '(', ' ']))
+                })
+                .collect();
+            let _ = tx.send(Msg::Diagnostico(pronto, erros));
             ctx.request_repaint();
         });
     }
@@ -693,11 +737,9 @@ impl Painel {
             }
             match m {
                 Msg::Log(t) => self.escrever(&t),
-                Msg::Diagnostico(ok) => {
+                Msg::Diagnostico(ok, erros) => {
                     self.diagnostico = Some(ok);
-                    if !ok {
-                        self.mostrar_log = true;
-                    }
+                    self.diag_erros = erros;
                 }
                 Msg::Inicio { paginas } => {
                     self.progresso.total = paginas;
@@ -771,6 +813,10 @@ impl Painel {
                         }
                     };
                     self.ultimo_fim = Some(i);
+                    if status != Status::Ignorado {
+                        self.recentes.push_front(i);
+                        self.recentes.truncate(8);
+                    }
                 }
                 Msg::AvisoArquivo { nome, texto } => {
                     let pos = match &nome {
@@ -795,21 +841,19 @@ impl Painel {
                         .inicio
                         .map(|i| lote::formatar_tempo(i.elapsed().as_secs_f64()))
                         .unwrap_or_default();
-                    let mut contagem = self.contagem();
-                    // nada escolhido: mostra o primeiro arquivo que pede atenção
-                    if self.selecionado.is_none() {
-                        self.selecionado = self
-                            .arquivos
-                            .iter()
-                            .position(|l| matches!(l.status, Status::Erro | Status::Ressalva));
+                    self.aba = None;
+                    // quem ficou no meio (cancelado ou parado por erro) volta a esperar
+                    for l in &mut self.arquivos {
+                        if l.status == Status::Processando {
+                            l.status = Status::NaFila;
+                        }
                     }
+                    self.mudou();
                     match r {
                         Ok((t, cancelado)) => {
-                            contagem.ignorados = t.ignorados;
                             self.resumo = Some(ResumoFinal {
-                                titulo: if cancelado { "Cancelado" } else { "Concluído" }.into(),
+                                cancelado,
                                 tempo: tempo.clone(),
-                                contagem,
                                 erro_fatal: None,
                             });
                             let igual = "=".repeat(60);
@@ -827,16 +871,13 @@ impl Painel {
                         }
                         Err(e) => {
                             self.resumo = Some(ResumoFinal {
-                                titulo: "O processamento parou".into(),
+                                cancelado: false,
                                 tempo,
-                                contagem,
                                 erro_fatal: Some(e.clone()),
                             });
                             self.escrever(&format!(
                                 "\nERRO FATAL: {e}\nDetalhes em Logs\\erro_execucao.log\n"
                             ));
-                            self.aviso =
-                                Some(("Erro".into(), format!("O processamento parou:\n{e}")));
                         }
                     }
                     if self.fechar_ao_terminar {
@@ -1148,7 +1189,7 @@ impl Painel {
                 ui.label(texto.as_str());
                 ui.add_space(12.0);
                 if ui
-                    .add(visual::botao("OK").min_size(egui::vec2(100.0, 28.0)))
+                    .add(visual::botao_cheio("OK").min_size(egui::vec2(100.0, 28.0)))
                     .clicked()
                 {
                     fechar = true;

@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use eframe::egui::{self, RichText};
 use ocr_pdfa_core::config::{self, Config};
 
-use crate::visual::{self, AZUL, rotulo};
+use crate::visual::{self, rotulo};
 
 pub enum Resultado {
     Aberta,
@@ -141,7 +141,7 @@ impl JanelaConfig {
                                 egui::TextEdit::singleline(valor)
                                     .desired_width(largura_campo - 44.0),
                             );
-                            if ui.add(visual::botao("...")).clicked()
+                            if ui.add(visual::botao("…")).clicked()
                                 && let Some(p) = escolher_pasta("Escolher pasta", Path::new(valor))
                             {
                                 *valor = p.display().to_string();
@@ -180,7 +180,7 @@ impl JanelaConfig {
                             } else {
                                 "no máximo"
                             })
-                            .color(AZUL),
+                            .color(visual::MUDO),
                         );
                     });
                     ui.end_row();
@@ -252,7 +252,7 @@ impl JanelaConfig {
             );
             if let Some(e) = &self.erro {
                 ui.add_space(6.0);
-                ui.label(RichText::new(e).color(egui::Color32::from_rgb(0xB0, 0x1E, 0x1E)));
+                ui.label(RichText::new(e).color(visual::VERMELHO));
             }
             ui.add_space(14.0);
             ui.columns(2, |c| {
@@ -260,7 +260,7 @@ impl JanelaConfig {
                 let tam = egui::vec2(c[0].available_width(), 32.0);
                 c[0].with_layout(centro, |ui| {
                     if ui
-                        .add(visual::botao_grande("Salvar").min_size(tam))
+                        .add(visual::botao_cheio("Salvar").min_size(tam))
                         .clicked()
                     {
                         match self.salvar() {
@@ -270,10 +270,7 @@ impl JanelaConfig {
                     }
                 });
                 c[1].with_layout(centro, |ui| {
-                    if ui
-                        .add(visual::botao_grande("Cancelar").min_size(tam))
-                        .clicked()
-                    {
+                    if ui.add(visual::botao("Cancelar").min_size(tam)).clicked() {
                         resultado = Resultado::Cancelada;
                     }
                 });
